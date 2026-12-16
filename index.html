@@ -21,7 +21,7 @@ table thead th{vertical-align:bottom}.xl table{font-size:12px}.xl th,.xl td{padd
 #modi{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}#modi button{font-weight:700;font-size:15px;padding:12px 8px;border-radius:12px;line-height:1.25}#modi button.on{background:var(--acc);border-color:var(--acc);color:var(--bg)}#modi small{font-weight:400;margin-top:4px}#modi .on small{color:var(--bg)}
 nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(6,1fr);background:var(--card);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}nav button{border:0;font-size:11px;padding:10px 2px;background:none;color:var(--mut)}nav button.on{color:var(--acc);font-weight:700;background:var(--soft)}
 td.key{background:var(--soft);font-weight:700}
-@media(min-width:1100px){.scroll table th,.scroll table td{padding-left:7px;padding-right:7px}}</style></head><body><header><h1>Simulatore tasse Partita IVA <small style="display:inline">v1.6.1</small></h1><div id="modi"></div><div id="kpi"></div></header><main id="view"></main><nav><button data-t="dati">Dati</button><button data-t="spese">Spese</button><button data-t="coll">Collaboratore</button><button data-t="mesi">Mesi</button><button data-t="prosp">Prospetto</button><button data-t="riep">Riepilogo</button></nav><script>/* MOTORE DI CALCOLO */
+@media(min-width:1100px){.scroll table th,.scroll table td{padding-left:7px;padding-right:7px}}</style></head><body><header><h1>Simulatore tasse Partita IVA <small style="display:inline">v1.6.2</small></h1><div id="modi"></div><div id="kpi"></div></header><main id="view"></main><nav><button data-t="dati">Dati</button><button data-t="spese">Spese</button><button data-t="coll">Collaboratore</button><button data-t="mesi">Mesi</button><button data-t="prosp">Prospetto</button><button data-t="riep">Riepilogo</button></nav><script>/* MOTORE DI CALCOLO */
 var MESI=['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
 var P={gs:0.2607,gsAltro:0.24,massGS:122295,minimale:18808,fisso:{art:4521.36,comm:4611.64},al:{art:0.24,comm:0.2448},soglia2:56224,fondoMax:5300};
 function parAnno(a){
@@ -30,6 +30,7 @@ function parAnno(a){
   return Object.assign({},P,{al2:0.33,lim:50000});
 }
 function num(v){v=parseFloat(v);return isFinite(v)?v:0}
+function fondoA(S,y){var v=S.years[y]&&S.years[y].fondo;return v===undefined?num(S.oneri.fondo):num(v)}
 function arr(n,f){var a=[];for(var i=0;i<n;i++)a.push(f(i));return a}
 function sum(a){return a.reduce(function(s,x){return s+x},0)}
 function irpefLorda(x,lim,al2){var t=Math.min(x,28000)*0.23;if(x>28000)t+=(Math.min(x,lim)-28000)*al2;if(x>lim)t+=(x-lim)*0.43;return t}
@@ -128,7 +129,7 @@ function simula(S){
     var a=A[y], contr=sum(pay[y].map(function(l){return sum(l.filter(function(p){return p.k==='inps'&&p.v>0}).map(function(p){return p.v}))}));
     var rit=sum(a.M.map(function(x){return x.ritAtt}));
     if(a.forf){var imp=Math.max(0,a.base-contr), al=num(S.years[y].alq)/100; return {contr:contr,impon:imp,netta:imp*al,reg:0,com:0,rit:0,dov:imp*al,detr:0,lorda:imp*al}}
-    var O=S.oneri, rc=a.base+num(O.altriRedditi), ded=contr+Math.min(num(O.fondo),parAnno(Y0+y).fondoMax)+num(O.altreDed), imp2=Math.max(0,rc-ded);
+    var O=S.oneri, rc=a.base+num(O.altriRedditi), ded=contr+Math.min(fondoA(S,y),parAnno(Y0+y).fondoMax)+num(O.altreDed), imp2=Math.max(0,rc-ded);
     var lim=(S.ddl&&Y0+y===2027)?55000:50000, lorda=irpefLorda(imp2,lim,parAnno(Y0+y).al2);
     var detr=detrAuton(rc)+0.19*(Math.max(0,num(O.sanitarie)-129.11)+Math.min(num(O.mutuo),4000)+num(O.altre19))+num(O.ristr)+num(O.altreDetr);
     var netta=Math.max(0,lorda-detr);
@@ -184,7 +185,7 @@ function simula(S){
       var P_=pay[y][m], g=function(ks){return sum(P_.filter(function(p){return ks.indexOf(p.k)>=0}).map(function(p){return p.v}))};
       var inc=x.R+x.integr+x.ivaV-x.ritAtt, iv=g(['iva']), co=g(['inps','cassaInt']), im=g(['irpef','sost','add','imp']), rt=g(['rit']);
       var collab=x.collab-x.ritColl;
-      var fondo=m===11?num(S.oneri.fondo):0;
+      var fondo=m===11?fondoA(S,y):0;
       var saldo=inc-x.spese-collab-iv-co-im-rt-fondo; cum+=saldo;
       var acc=(a.comp?x.R/a.comp*Math.max(0,tasse-t.rit):0)+Math.max(0,x.ivaV-x.ivaA)+x.integr;
       var prel=m<a.s0?0:num((S.stip||[])[y]); prelTot+=prel; pers+=prel-x.mie; var conto=saldo0+cum-prelTot;
@@ -264,6 +265,7 @@ allunga();
 function allunga(){
   S.n=Math.min(6,Math.max(3,num(S.n)||3));
   while(S.years.length<S.n)S.years.push(JSON.parse(JSON.stringify(S.years[S.years.length-1])));
+  S.years.forEach(function(Y){if(Y.fondo===undefined)Y.fondo=num(S.oneri.fondo)});
   while(S.stip.length<S.n)S.stip.push(S.stip[S.stip.length-1]||0);
   while(S.coll.anni.length<S.n)S.coll.anni.push(S.coll.anni[S.coll.anni.length-1]);
 }
@@ -289,7 +291,7 @@ function vDati(){
     chk('ritenuta','Clienti sostituti d’imposta: ritenuta 20% (solo ordinario)')+chk('ddl','Applica DDL Bilancio 2027 (non ancora legge)')+inp('saldo0','Saldo iniziale conto attività €'),true);
   S.years.slice(0,S.n).forEach(function(Y,i){
     var an=Number(S.start)+i;
-    h+=card('Anno '+(i+1)+' · '+an,sel('years.'+i+'.regime','Regime',[['F','Forfettario'],['O','Ordinario']])+inp('stip.'+i,'Prelievo netto mensile (stipendio) €')+inp('years.'+i+'.fisso','Compenso fisso annuo €')+
+    h+=card('Anno '+(i+1)+' · '+an,sel('years.'+i+'.regime','Regime',[['F','Forfettario'],['O','Ordinario']])+inp('stip.'+i,'Prelievo netto mensile (stipendio) €')+inp('years.'+i+'.fondo','Fondo pensione €/anno (deducibile solo in ordinario, max 5.164,57 fino al 2025, poi 5.300)')+inp('years.'+i+'.fisso','Compenso fisso annuo €')+
       (Y.regime==='F'?sel('years.'+i+'.alq','Imposta sostitutiva',[[15,'15%'],[5,'5% nuova attività']]):'')+
       '<div class="full sub">Variabile mese per mese (€)</div><div class="full mesi">'+MESI.map(function(m,j){return inp('years.'+i+'.vari.'+j,m)}).join('')+'</div>'+
       '<div class="full row"><input type="number" id="vt'+i+'" inputmode="decimal" placeholder="Variabile annuo €"><button data-a="dist" data-i="'+i+'">Ripartisci sui mesi</button></div>'+
@@ -297,7 +299,7 @@ function vDati(){
       sel('years.'+i+'.accI.mode','Acconto contributi',ACC)+(/perc|fisso/.test(Y.accI.mode)?inp('years.'+i+'.accI.val',Y.accI.mode==='perc'?'% contributi':'Acconto contributi €'):''),i===0);
   });
   h+=card('Aliquote',inp('iva','IVA sui compensi %')+inp('addReg','Addizionale regionale %')+inp('addCom','Addizionale comunale %')+sel('split','Rate acconto imposte',[[50,'50% + 50% (ISA e forfettari)'],[40,'40% + 60%']])+inp('infl','Aumento annuo spese %'));
-  h+=card('Fondo pensione, deduzioni e detrazioni (deducibili solo in ordinario)',inp('oneri.fondo','Fondo pensione €/anno (max 5.164,57 fino al 2025, poi 5.300)')+inp('oneri.altreDed','Altri oneri deducibili €')+inp('oneri.sanitarie','Spese sanitarie €')+inp('oneri.mutuo','Interessi mutuo prima casa €')+inp('oneri.altre19','Altre spese detraibili 19% €')+inp('oneri.ristr','Rata annua bonus casa/mobili €')+inp('oneri.altreDetr','Altre detrazioni (familiari…) €')+inp('oneri.altriRedditi','Altri redditi IRPEF €')+'<p class="full note">Il fondo pensione esce di cassa a dicembre ed è deducibile solo nell’ordinario.</p>');
+  h+=card('Deduzioni e detrazioni personali (solo ordinario)',inp('oneri.altreDed','Altri oneri deducibili €')+inp('oneri.sanitarie','Spese sanitarie €')+inp('oneri.mutuo','Interessi mutuo prima casa €')+inp('oneri.altre19','Altre spese detraibili 19% €')+inp('oneri.ristr','Rata annua bonus casa/mobili €')+inp('oneri.altreDetr','Altre detrazioni (familiari…) €')+inp('oneri.altriRedditi','Altri redditi IRPEF €')+'<p class="full note">Il fondo pensione esce di cassa a dicembre ed è deducibile solo nell’ordinario.</p>');
   if((num(S.meseInizio)||1)===1)h+=card('Anno precedente (se l’attività esiste già)',inp('prior.ricavi','Compensi incassati €')+inp('prior.saldoImp','Saldo imposte da pagare a giugno €')+inp('prior.saldoInps','Saldo contributi da pagare €')+inp('prior.baseImp','Imposta base per acconti €')+inp('prior.baseInps','Contributi base per acconti €')+inp('prior.ivaSaldo','Saldo IVA di marzo €')+(S.cat==='art'||S.cat==='comm'?inp('prior.rataFeb','Rata fissa di febbraio €'):''));
   return h;
 }
@@ -345,7 +347,7 @@ function tabAcc(A){
   });
   return h+'<tr class="tot"><th>Totale</th>'+cols.map(function(c){return td(c[0]==='conto'?V[11].conto:sum(V.map(function(v){return v[c[0]]})),c[0])}).join('')+'</tr></tbody></table></div><button data-a="csv" class="big">Scarica CSV</button>';
 }
-function prelievo(R){return '<div class="box grid">'+inp('stip.'+anno,'Prelievo netto mensile '+(Number(S.start)+anno)+' €')+(S.modo==='B'?inp('oneri.fondo','Fondo pensione €/anno (pagato dall’azienda a dicembre)'):'')+'<p class="full note">Prelievo mensile uguale per tutti i '+S.n+' anni che non manda mai in rosso il conto attività: al massimo <b>'+eur(R.maxPrel)+'</b>.</p></div>'}
+function prelievo(R){return '<div class="box grid">'+inp('stip.'+anno,'Prelievo netto mensile '+(Number(S.start)+anno)+' €')+(S.modo==='B'?inp('years.'+anno+'.fondo','Fondo pensione '+(Number(S.start)+anno)+' €/anno (dall’azienda, a dicembre)'):'')+'<p class="full note">Prelievo mensile uguale per tutti i '+S.n+' anni che non manda mai in rosso il conto attività: al massimo <b>'+eur(R.maxPrel)+'</b>.</p></div>'}
 function vMesi(R){
   anno=Math.min(anno,S.n-1);var A=R.anni[anno],cols=COLS.filter(function(c){return (c[0]!=='collab'||S.coll.tipo!=='no')&&(c[0]!=='mie'||S.modo==='B')}).map(function(c){return c[0]==='spese'&&S.modo==='B'?['spese','Spese azienda']:c});
   if(S.modo==='B')return seg()+prelievo(R)+avvisi(R,anno)+tabAcc(A);
@@ -402,7 +404,7 @@ function vProsp(R){
     var calc=[['Lordo',lordo],['IVA',iva],['Flusso',lordo+iva]];
     if(A.forf)calc.push(['Reddito forfettario ('+S.coeff+'%)',A.base],['Contributi dedotti',t.contr],['Imponibile',t.impon],['Imposta sostitutiva '+S.years[y].alq+'%',t.netta]);
     else{var lim=(S.ddl&&A.anno===2027)?55000:50000,x=t.impon;
-      calc.push(['Costi dedotti',A.dedOrd],['Contributi dedotti',t.contr],['Fondo pensione dedotto',Math.min(num(S.oneri.fondo),parAnno(A.anno).fondoMax)],['Imponibile',x],['I fino a 28.000 (23%)',Math.min(x,28000)*0.23],['II fino a '+eur(lim)+' ('+Math.round(parAnno(A.anno).al2*100)+'%)',Math.max(0,Math.min(x,lim)-28000)*parAnno(A.anno).al2],['III oltre (43%)',Math.max(0,x-lim)*0.43],['Detrazioni',-t.detr],['Totale IRPEF',t.netta],['Addizionali',t.reg+t.com])}
+      calc.push(['Costi dedotti',A.dedOrd],['Contributi dedotti',t.contr],['Fondo pensione dedotto',Math.min(fondoA(S,A.anno-Number(S.start)),parAnno(A.anno).fondoMax)],['Imponibile',x],['I fino a 28.000 (23%)',Math.min(x,28000)*0.23],['II fino a '+eur(lim)+' ('+Math.round(parAnno(A.anno).al2*100)+'%)',Math.max(0,Math.min(x,lim)-28000)*parAnno(A.anno).al2],['III oltre (43%)',Math.max(0,x-lim)*0.43],['Detrazioni',-t.detr],['Totale IRPEF',t.netta],['Addizionali',t.reg+t.com])}
     calc.push(['Contributi dell’anno',A.L]);
     h+='<details data-id="calc'+y+'"'+(aperti['calc'+y]?' open':'')+'><summary>Calcolo '+A.anno+'</summary>'+calc.map(function(c){return '<p class="kv"><span>'+c[0]+'</span><b>'+eur(c[1])+'</b></p>'}).join('')+'</details>';
     /* saldo e acconti versati nell'anno */
@@ -412,7 +414,7 @@ function vProsp(R){
     var righe=[['Saldo',q(/saldo|integrativo/i,C),q(/saldo/i,I)],['1° acconto',q(/^1° acc/,C),q(/^1° acc/,I)],['2° acconto / unico',q(/^2° acc/,C),q(/^2° acc|unico|comunale/,I)],['Rate fisse',q(/rata fissa/,C),0]];
     if(!righe[3][1])righe.pop();
     var tc=sum(righe.map(function(r){return r[1]})),ti=sum(righe.map(function(r){return r[2]}));
-    fondo+=num(S.oneri.fondo);
+    fondo+=fondoA(S,A.anno-Number(S.start));
     h+='<div class="scroll pag"><table><thead><tr><th>Pagati nel '+A.anno+'</th><th>Contrib.</th><th>IRPEF / imposta</th><th>Totale</th></tr></thead><tbody>'+righe.map(function(r){return '<tr><th>'+r[0]+'</th><td>'+eur(r[1])+'</td><td>'+eur(r[2])+'</td><td>'+eur(r[1]+r[2])+'</td></tr>'}).join('')+'<tr class="tot"><th>Tot da pagare</th><td>'+eur(tc)+'</td><td>'+eur(ti)+'</td><td class="hl">'+eur(tc+ti)+'</td></tr><tr><th>Quota mensile virtuale</th><td>'+eur(tc/12)+'</td><td>'+eur(ti/12)+'</td><td>'+eur((tc+ti)/12)+'</td></tr></tbody></table></div>';
     if(fondo>0)h+='<p class="note">Fondo pensione cumulato: '+eur(fondo)+' · netto stimato al 74%: '+eur(fondo*0.74)+'</p>';
   });
