@@ -30,8 +30,9 @@ td.c-sum{font-weight:700}
 .riep tbody th{font-weight:400}.riep tr.forte th,.riep tr.forte td{font-weight:700}.riep tr.tit th{font-weight:700;color:var(--acc);text-transform:uppercase;font-size:11px}
 .esito{display:flex;flex-direction:column;align-items:center}.esito b{font-size:26px}.esito.su b{color:var(--acc)}.esito.giu b{color:var(--neg)}
 .dipm input{padding:6px 4px;min-width:64px;text-align:right}.dipm td,.dipm th{padding:4px}.dipm th:first-child{min-width:52px}.box.grid button.full{justify-self:stretch}
+.dipm tr.ex th{color:var(--acc)}.dipm tr.ex td,.dipm tr.ex th{background:var(--soft)}
 .legenda span{padding:2px 6px;border-radius:4px;color:var(--ink)}
-@media(min-width:1100px){.scroll table th,.scroll table td{padding-left:7px;padding-right:7px}}</style></head><body><header><h1>Simulatore tasse Partita IVA <small style="display:inline">v1.11.0</small></h1><div id="scen"></div><div id="modi"></div><div id="kpi"></div></header><main id="view"></main><nav><button data-t="dati">Dati</button><button data-t="spese">Spese</button><button data-t="coll">Collab.</button><button data-t="mesi">Mesi</button><button data-t="pag">Pagamenti</button><button data-t="prosp">Prospetto</button><button data-t="riep">Riepilogo</button></nav><script>/* MOTORE DI CALCOLO */
+@media(min-width:1100px){.scroll table th,.scroll table td{padding-left:7px;padding-right:7px}}</style></head><body><header><h1>Simulatore tasse Partita IVA <small style="display:inline">v1.12.0</small></h1><div id="scen"></div><div id="modi"></div><div id="kpi"></div></header><main id="view"></main><nav><button data-t="dati">Dati</button><button data-t="spese">Spese</button><button data-t="coll">Collab.</button><button data-t="mesi">Mesi</button><button data-t="pag">Pagamenti</button><button data-t="prosp">Prospetto</button><button data-t="riep">Riepilogo</button></nav><script>/* MOTORE DI CALCOLO */
 var MESI=['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
 var P={gs:0.2607,gsAltro:0.24,massGS:122295,minimale:18808,fisso:{art:4521.36,comm:4611.64},al:{art:0.24,comm:0.2448},soglia2:56224,fondoMax:5300};
 function parAnno(a){
@@ -329,6 +330,7 @@ var riemp={l:'',n:'',t:''};
 function dip(){
   if(!W.dip){var d=new Date();W.dip={da:'2024-09',a:d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2),sc:W.i,m:{}}}
   if(!W.list[W.dip.sc])W.dip.sc=0;
+  if(W.dip.t13===undefined){W.dip.t13=true;W.dip.t14=true}
   return W.dip;
 }
 function mesiDip(){
@@ -336,6 +338,9 @@ function mesiDip(){
   for(;x<=z&&out.length<72;x++)out.push({Y:Math.floor(x/12),m:x%12,k:Math.floor(x/12)+'-'+('0'+(x%12+1)).slice(-2)});
   return out;
 }
+/* mensilità aggiuntive: se il campo è vuoto vale quanto il mese ordinario */
+function extra(D,k){var e=[];if(D.t14&&k.m===5)e.push({k:k.k+'-14',n:'14ª'});if(D.t13&&k.m===11)e.push({k:k.k+'-13',n:'13ª'});return e}
+function valEx(D,k,e,f){var v=(D.m[e.k]||{})[f];return v===undefined||v===''?num((D.m[k.k]||{})[f]):num(v)}
 function calcDip(){
   var D=dip(),c=copia(D.sc===W.i?S:W.list[D.sc].s);c.modo='B';
   var R=simula(c),mesi=mesiDip(),anni=[],fuori=0,prima=null;
@@ -344,6 +349,7 @@ function calcDip(){
     var y=k.Y-Number(c.start),A=R.anni[y],r=A&&A.rows[k.m],v=D.m[k.k]||{};
     var a=anni[anni.length-1];if(!a||a.Y!==k.Y){a=zero();a.Y=k.Y;anni.push(a)}
     a.l+=num(v.l);a.n+=num(v.n);a.t+=num(v.t);
+    extra(D,k).forEach(function(e){a.l+=valEx(D,k,e,'l');a.n+=valEx(D,k,e,'n');a.t+=valEx(D,k,e,'t')});
     if(!r){fuori++;return}
     if(!prima){var i=y*12+k.m-1,pr=i>=0?R.anni[Math.floor(i/12)].rows[i%12]:null;prima={mat:pr?pr.mat:0,acc:pr?pr.matAcc:0}}
     a.comp+=r.lordo;a.saldo+=r.saldo;a.costi+=r.spese-r.fondo+r.collab;a.fondo+=r.fondo;a.fine={mat:r.mat,acc:r.matAcc};
@@ -363,7 +369,7 @@ function vConfr(){
   var campo=function(a,l,extra){return '<label><span>'+l+'</span>'+extra+'</label>'};
   var h='<h2>Confronto con il lavoro dipendente</h2><div class="box grid">'+
     campo(0,'Scenario P.IVA da confrontare','<select data-cf="sc">'+W.list.map(function(c,i){return '<option value="'+i+'"'+(i===D.sc?' selected':'')+'>'+esc(c.nome)+'</option>'}).join('')+'</select>')+
-    campo(0,'Dal mese','<input type="month" data-cf="da" value="'+D.da+'">')+campo(0,'Al mese','<input type="month" data-cf="a" value="'+D.a+'">')+'</div>';
+    campo(0,'Dal mese','<input type="month" data-cf="da" value="'+D.da+'">')+campo(0,'Al mese','<input type="month" data-cf="a" value="'+D.a+'">')+[['t13','Tredicesima a dicembre'],['t14','Quattordicesima a giugno']].map(function(c){return '<label class="ck"><input type="checkbox" data-cf="'+c[0]+'"'+(D[c[0]]?' checked':'')+'><span>'+c[1]+'</span></label>'}).join('')+'</div>';
   var w=[];
   if(C.fuori)w.push('Lo scenario scelto non copre '+C.fuori+' dei '+C.n+' mesi: in Dati controlla primo anno, mese di inizio e numero di anni.');
   var p=D.da.split('-'),da=p[0]*12+(+p[1]-1);
@@ -381,9 +387,10 @@ function vConfr(){
     (T.acc>1?' Stima prudente: toglie anche '+eur(T.acc)+' di acconti sull’anno successivo, che sono anticipi su imposte future.':'')+'</p>'+
     '<p class="note"><b>Non è nei numeri:</b> da P.IVA non hai ferie, permessi e malattia pagati, NASpI, né le tutele sul licenziamento; guadagni libertà di organizzazione e la possibilità di avere più clienti. Ferie e festività vanno considerate nei compensi che inserisci.</p>';
   h+='<h2>I tuoi mesi da dipendente</h2><div class="box grid">'+[['l','Lordo mensile €'],['n','Netto mensile €'],['t','TFR mensile € (vuoto = 6,91% del lordo)']].map(function(f){return campo(0,f[1],'<input type="number" step="any" inputmode="decimal" data-rp="'+f[0]+'" value="'+esc(riemp[f[0]])+'">')}).join('')+
-    '<button data-a="riempi" class="full">Riempi i mesi vuoti con questi valori</button><p class="full note">Poi correggi i singoli mesi (tredicesima, quattordicesima, premi, aumenti).</p></div>';
+    '<button data-a="riempi" class="full">Riempi i mesi vuoti con questi valori</button><p class="full note">Le righe 13ª e 14ª prendono i valori del mese (in grigio): correggile se l’importo è diverso, di solito il netto è un po’ più basso. Correggi anche premi e aumenti.</p></div>';
   h+='<div class="scroll pag"><table class="dipm"><thead><tr><th>Mese</th><th>Lordo</th><th>Netto</th><th>TFR</th></tr></thead><tbody>'+mesi.map(function(k){var v=D.m[k.k]||{};
-    return '<tr><th>'+MESI[k.m]+' '+String(k.Y).slice(2)+'</th>'+['l','n','t'].map(function(f){return '<td><input type="number" step="any" inputmode="decimal" aria-label="'+f+' '+k.k+'" data-dm="'+k.k+'.'+f+'" value="'+esc(v[f]===undefined?'':v[f])+'"></td>'}).join('')+'</tr>'}).join('')+'</tbody></table></div>';
+    return '<tr><th>'+MESI[k.m]+' '+String(k.Y).slice(2)+'</th>'+['l','n','t'].map(function(f){return '<td><input type="number" step="any" inputmode="decimal" aria-label="'+f+' '+k.k+'" data-dm="'+k.k+'.'+f+'" value="'+esc(v[f]===undefined?'':v[f])+'"></td>'}).join('')+'</tr>'+extra(D,k).map(function(e){var x=D.m[e.k]||{},b=D.m[k.k]||{};
+      return '<tr class="ex"><th>'+e.n+' '+String(k.Y).slice(2)+'</th>'+['l','n','t'].map(function(f){return '<td><input type="number" step="any" inputmode="decimal" aria-label="'+f+' '+e.k+'" data-dm="'+e.k+'.'+f+'" placeholder="'+esc(b[f]===undefined?'':b[f])+'" value="'+esc(x[f]===undefined?'':x[f])+'"></td>'}).join('')+'</tr>'}).join('')}).join('')+'</tbody></table></div>';
   return h;
 }
 function riempi(){
@@ -625,7 +632,8 @@ document.addEventListener('change',function(ev){
   if(ds.rp){riemp[ds.rp]=t.value;return}
   if(ds.cf||ds.dm){
     var D=dip();
-    if(ds.cf){if(t.value!=='')D[ds.cf]=ds.cf==='sc'?Number(t.value):t.value}
+    if(t.type==='checkbox'){D[ds.cf]=t.checked}
+    else if(ds.cf){if(t.value!=='')D[ds.cf]=ds.cf==='sc'?Number(t.value):t.value}
     else{var q=ds.dm.split('.');(D.m[q[0]]||(D.m[q[0]]={}))[q[1]]=t.value===''?'':Number(t.value)}
     salva();var yy=window.scrollY;
     setTimeout(function(){var e=document.activeElement&&document.activeElement.dataset,k=e&&(e.dm?'[data-dm="'+e.dm+'"]':e.rp?'[data-rp="'+e.rp+'"]':'');render();window.scrollTo(0,yy);if(k){var el=document.querySelector(k);if(el)el.focus({preventScroll:true})}},0);
