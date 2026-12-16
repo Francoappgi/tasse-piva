@@ -28,7 +28,7 @@ td.c-sum{font-weight:700}
 .scnome{display:flex;gap:8px;margin-bottom:12px}.scnome input{max-width:320px;background:var(--card)}
 .pagam thead th:nth-child(2){text-align:left}.pagam td.voci{white-space:normal;text-align:left;width:100%}.pagam p{display:flex;justify-content:space-between;gap:10px;margin:2px 0;max-width:560px}.pagam p b{white-space:nowrap;font-weight:400}.pagam .nulla{color:var(--mut)}.pagam td,.pagam th{vertical-align:top}.pagam th:first-child{min-width:44px}
 .legenda span{padding:2px 6px;border-radius:4px;color:var(--ink)}
-@media(min-width:1100px){.scroll table th,.scroll table td{padding-left:7px;padding-right:7px}}</style></head><body><header><h1>Simulatore tasse Partita IVA <small style="display:inline">v1.7.1</small></h1><div id="scen"></div><div id="modi"></div><div id="kpi"></div></header><main id="view"></main><nav><button data-t="dati">Dati</button><button data-t="spese">Spese</button><button data-t="coll">Collab.</button><button data-t="mesi">Mesi</button><button data-t="pag">Pagamenti</button><button data-t="prosp">Prospetto</button><button data-t="riep">Riepilogo</button></nav><script>/* MOTORE DI CALCOLO */
+@media(min-width:1100px){.scroll table th,.scroll table td{padding-left:7px;padding-right:7px}}</style></head><body><header><h1>Simulatore tasse Partita IVA <small style="display:inline">v1.8.0</small></h1><div id="scen"></div><div id="modi"></div><div id="kpi"></div></header><main id="view"></main><nav><button data-t="dati">Dati</button><button data-t="spese">Spese</button><button data-t="coll">Collab.</button><button data-t="mesi">Mesi</button><button data-t="pag">Pagamenti</button><button data-t="prosp">Prospetto</button><button data-t="riep">Riepilogo</button></nav><script>/* MOTORE DI CALCOLO */
 var MESI=['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
 var P={gs:0.2607,gsAltro:0.24,massGS:122295,minimale:18808,fisso:{art:4521.36,comm:4611.64},al:{art:0.24,comm:0.2448},soglia2:56224,fondoMax:5300};
 function parAnno(a){
@@ -278,10 +278,32 @@ function vScen(){
   return '<div class="scbar">'+W.list.map(function(c,i){var m=simula(i===W.i?S:copia(c.s)).maxPrel;return '<button data-a="sc" data-i="'+i+'" class="'+(i===W.i?'on':'')+'"><span>'+esc(c.nome)+'</span><small>max '+eur(m)+'/mese</small></button>'}).join('')+'<button data-a="sccopia" class="nuovo">＋ Copia scenario</button></div>'+
     '<div class="scnome"><input type="text" id="scnome" aria-label="Nome dello scenario" value="'+esc(W.list[W.i].nome)+'">'+(W.list.length>1?'<button data-a="scdel">'+(delSc?'Conferma: elimina':'Elimina')+'</button>':'')+'</div>';
 }
+/* previsione anno prossimo sulla media dei compensi fino al mese corrente */
+var confPrev=false;
+function media(R){
+  var d=new Date(),Y=d.getFullYear(),M=d.getMonth(),f=0,v=0,n=0;
+  R.anni.forEach(function(A){A.rows.forEach(function(r,m){if(m>=A.s0&&(A.anno<Y||(A.anno===Y&&m<=M))){f+=r.fisso;v+=r.vari;n++}})});
+  return {f:n?f/n:0,v:n?v/n:0,n:n,fino:MESI[M]+' '+Y,anno:Y+1,t:Y+1-Number(S.start)};
+}
+function boxPrev(R){
+  var p=media(R);if(!p.n||p.t<1||p.t>5)return '';
+  var es=p.t<S.n,fatta=es&&S.years[p.t].prev;
+  return '<div class="box"><button data-a="prevedi" class="big" style="margin-top:0">'+(confPrev?'Conferma: sostituisci i compensi del '+p.anno:(es?'Ricalcola il ':'＋ Prevedi il ')+p.anno+' sulla media fino a oggi')+'</button><p class="note">Media '+eur(p.f+p.v)+' al mese (fisso '+eur(p.f)+' + variabile '+eur(p.v)+') su '+p.n+' mesi, fino a '+p.fino+'.'+(fatta?' Il '+p.anno+' è una previsione: regime e importi si cambiano in Dati.':'')+'</p></div>';
+}
+function prevedi(){
+  var p=media(simula(S)),es=p.t<S.n;
+  if(es&&!S.years[p.t].prev&&!confPrev){confPrev=true;return}
+  confPrev=false;
+  if(!es){S.n=p.t+1;allunga()}
+  var Yp=S.years[p.t],ult=S.years[p.t-1];
+  Yp.regime=es?Yp.regime:ult.regime;Yp.fisso=Math.round(p.f*1200)/100;Yp.vari=arr(12,function(){return Math.round(p.v*100)/100});
+  if(!es){Yp.accT=copia(defaults().years[0].accT);Yp.accI=copia(defaults().years[0].accI)}
+  Yp.prev=true;anno=p.t;aperto=-1;salva();
+}
 /* tabella pagamenti */
 function vPag(R){
   anno=Math.min(anno,S.n-1);var A=R.anni[anno],tot=0;
-  var h=seg()+'<div class="scroll pag"><table class="pagam"><thead><tr><th>Mese</th><th>Cosa pagare</th><th>Totale da pagare</th></tr></thead><tbody>';
+  var h=boxPrev(R)+seg()+'<div class="scroll pag"><table class="pagam"><thead><tr><th>Mese</th><th>Cosa pagare</th><th>Totale da pagare</th></tr></thead><tbody>';
   A.rows.forEach(function(r,m){
     var voci=r.det.filter(function(p){return Math.abs(p.v)>0.5}).map(function(p){return [p.l,p.v]});
     var rit=sum(r.det.filter(function(p){return p.k==='rit'}).map(function(p){return p.v}));
@@ -356,7 +378,7 @@ function vColl(){
   return '<div class="box grid">'+h+'</div>';
 }
 var COLS=[['fisso','Fisso'],['vari','Variabile'],['inc','Incassato'],['spese','Spese'],['mie','Spese mie'],['collab','Collab.'],['iva','IVA'],['contr','Contributi'],['imp','Imposte'],['saldo','Saldo mese'],['prel','Prelievo netto'],['conto','Conto attività'],['pers','Conto personale'],['cum','Cumulato'],['fcum','Fondo pens. cumulato'],['acc','Da accantonare']];
-function seg(){return '<div class="seg">'+anni().map(function(i){return '<button data-a="anno" data-i="'+i+'" class="'+(anno===i?'on':'')+'">'+(Number(S.start)+i)+'<small>'+(S.years[i].regime==='F'?'forfettario':'ordinario')+'</small></button>'}).join('')+'</div>'}
+function seg(){return '<div class="seg">'+anni().map(function(i){return '<button data-a="anno" data-i="'+i+'" class="'+(anno===i?'on':'')+'">'+(Number(S.start)+i)+'<small>'+(S.years[i].regime==='F'?'forfettario':'ordinario')+(S.years[i].prev?' · previsione':'')+'</small></button>'}).join('')+'</div>'}
 function avvisi(R,y){var w=R.warn.filter(function(x){return y===undefined||x.y===y});return w.length?'<div class="warn">'+w.map(function(x){return '<p>⚠ '+x.t+'</p>'}).join('')+'</div>':''}
 /* scheda "pago io": entrate, prelievo, accantonamento e cosa si paga con l'accantonamento */
 function tabAcc(A){
@@ -456,7 +478,7 @@ function render(){
   var alt=JSON.parse(JSON.stringify(S));alt.modo=S.modo==='B'?'A':'B';var R2=simula(alt);
   var mA=S.modo==='B'?R2.maxPrel:R.maxPrel, mB=S.modo==='B'?R.maxPrel:R2.maxPrel;
   document.getElementById('modi').innerHTML=[['A','Tutto dal conto azienda',mA],['B','Spese di casa pagate da me',mB]].map(function(m){return '<button data-a="modo" data-m="'+m[0]+'" class="'+((S.modo||'A')===m[0]?'on':'')+'">'+m[1]+'<small>prelievo max '+eur(m[2])+'/mese</small></button>'}).join('');
-  document.getElementById('kpi').innerHTML=a.map(function(x){return '<div><small>'+x.anno+' · '+(x.forf?'forf.':'ord.')+'</small><b>'+eur(x.netto/x.mesi)+'</b><small>netto/mese</small><small>fondo pensione versato a fine anno</small><strong>'+eur(x.rows[11].fcum)+'</strong></div>'}).join('');
+  document.getElementById('kpi').innerHTML=a.map(function(x){return '<div><small>'+x.anno+' · '+(x.forf?'forf.':'ord.')+(S.years[x.anno-Number(S.start)].prev?' · prev.':'')+'</small><b>'+eur(x.netto/x.mesi)+'</b><small>netto/mese</small><small>fondo pensione versato a fine anno</small><strong>'+eur(x.rows[11].fcum)+'</strong></div>'}).join('');
   document.getElementById('view').innerHTML=tab==='dati'?vDati():tab==='spese'?vSpese():tab==='coll'?vColl():tab==='pag'?vPag(R):tab==='mesi'?vMesi(R):tab==='prosp'?vProsp(R):vRiep(R);
   [].forEach.call(document.querySelectorAll('nav button'),function(b){b.className=b.dataset.t===tab?'on':''});
 }
@@ -478,7 +500,9 @@ document.addEventListener('click',function(ev){
   if(b.dataset.t){tab=b.dataset.t;render();window.scrollTo(0,0);return}
   var a=b.dataset.a,i=Number(b.dataset.i),y=window.scrollY,sx=document.querySelector('.scroll'),left=sx?sx.scrollLeft:0;
   if(a!=='scdel')delSc=false;
-  if(a==='sc'){salva();apri(i)}
+  if(a!=='prevedi')confPrev=false;
+  if(a==='prevedi'){prevedi()}
+  else if(a==='sc'){salva();apri(i)}
   else if(a==='sccopia'){salva();W.list.push({nome:W.list[W.i].nome+' (copia)',s:copia(S)});apri(W.list.length-1)}
   else if(a==='scdel'){if(!delSc)delSc=true;else{W.list.splice(W.i,1);apri(Math.max(0,W.i-1))}}
   else if(a==='modo'){S.modo=b.dataset.m;salva()}
