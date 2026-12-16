@@ -1,0 +1,364 @@
+<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Simulatore tasse Partita IVA</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0f6b52"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="icon-192.png"><style>:root{--bg:#f4f5f3;--card:#fff;--ink:#17201c;--mut:#66736d;--line:#dde3df;--acc:#0f6b52;--soft:#e3f1ec;--neg:#b3362b;--warn:#fff3d6}
+@media(prefers-color-scheme:dark){:root{--bg:#101513;--card:#19211e;--ink:#e8eeeb;--mut:#93a29b;--line:#2d3833;--acc:#4cc3a0;--soft:#17332a;--neg:#ff8a7d;--warn:#3a2f12}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif;padding-bottom:76px}
+main,header{max-width:1100px;margin:auto;padding:12px}h1{font-size:20px;margin:4px 0 10px}h2{font-size:16px;margin:20px 0 8px}
+#kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#kpi div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;display:flex;flex-direction:column}#kpi b{font-size:18px;color:var(--acc)}small{color:var(--mut);font-size:11px;display:block}
+details,.box{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:10px;padding:0 12px}.box{padding:12px}summary{padding:13px 0;font-weight:600;cursor:pointer}summary em{float:right;font-weight:400;font-style:normal;color:var(--mut);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}details>.grid{padding-bottom:12px}.full{grid-column:1/-1}.sub{font-weight:600;font-size:13px}
+label{display:flex;flex-direction:column;gap:3px;min-width:0;justify-content:flex-end}label span{font-size:12px;color:var(--mut)}label.ck{flex-direction:row;align-items:center;justify-content:flex-start;gap:8px}label.ck span{font-size:14px;color:var(--ink)}
+input,select{width:100%;min-width:0;padding:9px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc);flex:none}
+.mesi{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.row{display:flex;gap:8px}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:9px 12px;cursor:pointer}button.big{width:100%;margin-top:10px}
+.spesa{border-top:1px solid var(--line);padding:10px 0}.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
+.note{color:var(--mut);font-size:13px;margin:8px 0}.warn{background:var(--warn);border-radius:10px;padding:4px 12px;margin-bottom:10px;font-size:13px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}.seg .on{background:var(--acc);color:var(--bg)}.seg .on small{color:var(--bg)}
+.scroll{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:12px}table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:9px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}th:first-child{text-align:left;position:sticky;left:0;background:var(--card);white-space:normal;min-width:74px}
+tr.on td,tr.on th{background:var(--soft)}tr.tot td,tr.tot th{font-weight:700;background:var(--soft)}.neg{color:var(--neg)}tr[data-a]{cursor:pointer}
+tr.det td{text-align:left;padding:0}tr.det div{position:sticky;left:0;width:min(92vw,520px);padding:6px 12px;background:var(--soft)}tr.det p{display:flex;justify-content:space-between;gap:12px;margin:6px 0;white-space:normal}
+nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(5,1fr);background:var(--card);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}nav button{border:0;font-size:12px;padding:10px 2px;background:none;color:var(--mut)}nav button.on{color:var(--acc);font-weight:700;background:var(--soft)}</style></head><body><header><h1>Simulatore tasse Partita IVA</h1><div id="kpi"></div></header><main id="view"></main><nav><button data-t="dati">Dati</button><button data-t="spese">Spese</button><button data-t="coll">Collaboratore</button><button data-t="mesi">Mese per mese</button><button data-t="riep">Riepilogo</button></nav><script>/* MOTORE DI CALCOLO */
+var MESI=['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
+var P={gs:0.2607,gsAltro:0.24,massGS:122295,minimale:18808,fisso:{art:4521.36,comm:4611.64},al:{art:0.24,comm:0.2448},soglia2:56224,fondoMax:5300};
+function num(v){v=parseFloat(v);return isFinite(v)?v:0}
+function arr(n,f){var a=[];for(var i=0;i<n;i++)a.push(f(i));return a}
+function sum(a){return a.reduce(function(s,x){return s+x},0)}
+function irpefLorda(x,lim){var t=Math.min(x,28000)*0.23;if(x>28000)t+=(Math.min(x,lim)-28000)*0.33;if(x>lim)t+=(x-lim)*0.43;return t}
+function detrAuton(r){var d=0;if(r<=5500)d=1265;else if(r<=28000)d=500+765*(28000-r)/22500;else if(r<=50000)d=500*(50000-r)/22000;if(r>11000&&r<=17000)d+=50;return d}
+function inMese(e,y,m){var f=e.freq,k=num(e.mese)-1;if(f==='m')return true;if(f==='b')return m%2===1;if(f==='t')return m%3===2;if(f==='a')return m===k;return y===num(e.anno)-1&&m===k}
+
+function annoBase(S,y){
+  var Y=S.years[y],forf=Y.regime==='F',iva=num(S.iva)/100,cat=S.cat;
+  var riv=(cat==='gs'||cat==='gsAltro')&&S.rivalsa?0.04:0, intg=cat==='cassa'?num(S.cassaInt)/100:0, infl=Math.pow(1+num(S.infl)/100,y);
+  var M=arr(12,function(m){
+    var fisso=num(Y.fisso)/12, vr=num(Y.vari[m]), R=(fisso+vr)*(1+riv), I=R*intg;
+    return {fisso:fisso,vari:vr,R:R,integr:I,ivaV:forf?0:(R+I)*iva,ritAtt:(!forf&&S.ritenuta)?R*0.2:0,spese:0,collab:0,ivaA:0,ded:0,ritColl:0,tfr:0};
+  });
+  var caps={rappr:0,pasti:0,form:0,nolo:0}, dedOrd=0, costoNetto=0;
+  S.exp.forEach(function(e){
+    var al=num(e.iva)/100, ded=num(e.ded)/100, det=num(e.det)/100;
+    for(var m=0;m<12;m++){
+      if(!num(e.imp)||!inMese(e,y,m))continue;
+      var g=num(e.imp)*infl, net=g/(1+al), vat=g-net, vd=forf?0:vat*det, base=net+(forf?vat:vat-vd);
+      M[m].spese+=g; M[m].ivaA+=vd; costoNetto+=g-vd;
+      if(e.cap==='auto')continue;
+      if(e.cap&&caps[e.cap]!==undefined){caps[e.cap]+=(e.cap==='nolo'?base:base*ded);if(e.cap==='nolo')caps.noloDed=ded}
+      else dedOrd+=base*ded;
+    }
+    if(e.cap==='auto'&&num(e.imp)){
+      var buy=num(e.anno)-1; if(y>=buy){var net2=num(e.imp)/(1+al),vat2=num(e.imp)-net2;
+        dedOrd+=Math.min(net2+vat2*(1-det),18076)*(y===buy?0.125:0.25)*ded;}
+    }
+  });
+  var comp=sum(M.map(function(x){return x.R}));
+  dedOrd+=Math.min(caps.rappr,comp*0.01)+Math.min(caps.pasti,comp*0.02)+Math.min(caps.form,10000)+Math.min(caps.nolo,3615.20)*(caps.noloDed||0);
+
+  var C=S.coll, collTot=0;
+  if(C.tipo!=='no'&&C.anni[y]){
+    for(var m=num(y===0?C.daMese:1)-1;m<12;m++){
+      var v=num(C.importo)*infl, out=0, dd=0, x=M[m];
+      if(C.tipo==='piva'){var vat=v*iva; out=v+vat; if(!forf){x.ivaA+=vat;dd=v;x.ritColl=v*0.2}else dd=out}
+      else if(C.tipo==='pivaF'){out=v;dd=v}
+      else if(C.tipo==='occ'){out=v;dd=v;if(!forf)x.ritColl=v*0.2}
+      else if(C.tipo==='cococo'){out=v*(1+0.3503*2/3);dd=out}
+      else {var mens=v; if(m===11)mens+=v; if(m===5&&num(C.mensilita)===14)mens+=v; out=mens*(1+num(C.oneri)/100); x.tfr=mens*0.0691; dd=out+x.tfr}
+      var buoni=num(C.buono)*num(C.giorni), extra=num(C.rimborsi);
+      var vb=forf?0:buoni-buoni/1.04; x.ivaA+=vb;
+      x.collab=out+buoni+extra; dedOrd+=dd+(buoni-vb)+extra; collTot+=out+buoni+extra; costoNetto+=x.collab-((C.tipo==='piva'&&!forf)?v*iva:0)-vb;
+    }
+  }
+  var base=forf?comp*num(S.coeff)/100:Math.max(0,comp-dedOrd);
+  var cat2=cat, L, fis=0;
+  if(cat2==='gs'||cat2==='gsAltro')L=Math.min(base,P.massGS)*P[cat2];
+  else if(cat2==='art'||cat2==='comm'){
+    var rd=(forf&&S.rid35)?0.65:1, b=Math.min(Math.max(base,P.minimale),P.massGS), al=P.al[cat2];
+    fis=P.fisso[cat2]*rd; L=fis+((Math.min(b,P.soglia2)-P.minimale)*al+Math.max(0,b-P.soglia2)*(al+0.01))*rd;
+  } else L=Math.max(base*num(S.cassaAl)/100,num(S.cassaMin));
+  return {forf:forf,M:M,comp:comp,dedOrd:forf?0:dedOrd,base:base,L:L,fis:fis,costi:costoNetto,collTot:collTot,integr:sum(M.map(function(x){return x.integr}))};
+}
+
+function target(acc,storico,prev,std){
+  if(acc.mode==='prev')return prev*std;
+  if(acc.mode==='perc')return storico*num(acc.val)/100;
+  if(acc.mode==='fisso')return num(acc.val);
+  return storico*std;
+}
+
+function simula(S){
+  var A=arr(3,function(y){return annoBase(S,y)}), pay=arr(4,function(){return arr(12,function(){return []})}), cred={}, warn=[];
+  function paga(k,y,m,label,v){if(Math.abs(v)>0.005)pay[y][m].push({k:k,l:label,v:v})}
+  var gs=S.cat==='gs'||S.cat==='gsAltro', art=S.cat==='art'||S.cat==='comm', Y0=num(S.start);
+  var std=gs?0.8:art?1:num(S.cassaAcc)/100, accI=[0,0,0];
+  for(var y=0;y<4;y++){
+    var pr=y>0?A[y-1]:null, ay=Y0+y-1;
+    if(y===0)paga('inps',0,5,'Saldo contributi anno precedente',num(S.prior.saldoInps));
+    else {
+      paga('inps',y,5,'Saldo contributi '+ay,(pr.L-pr.fis)-accI[y-1]);
+      if(pr.integr)paga('cassaInt',y,5,'Contributo integrativo cassa '+ay,pr.integr);
+    }
+    if(art&&y===0)paga('inps',0,1,'4ª rata fissa anno precedente',num(S.prior.rataFeb));
+    if(y===3){if(art)paga('inps',3,1,'4ª rata fissa '+ay,pr.fis/4);break}
+    if(art&&y>0)paga('inps',y,1,'4ª rata fissa '+ay,pr.fis/4);
+    var a=A[y];
+    if(art){[4,7,10].forEach(function(m,i){paga('inps',y,m,(i+1)+'ª rata fissa '+(Y0+y),a.fis/4)})}
+    var stor=y===0?num(S.prior.baseInps):pr.L-pr.fis;
+    var t=target(S.years[y].accI,stor,a.L-a.fis,std); accI[y]=t;
+    paga('inps',y,5,'1° acconto contributi '+(Y0+y),t/2);
+    paga('inps',y,10,'2° acconto contributi '+(Y0+y),t/2);
+    var minimo=Math.min(stor,a.L-a.fis)*std; if(t<minimo-1)warn.push({y:y,t:'Acconto contributi '+(Y0+y)+' sotto il minimo di circa '+eur(minimo-t)+': rischio sanzioni e interessi.'});
+  }
+  /* imposte di competenza */
+  var T=arr(3,function(y){
+    var a=A[y], contr=sum(pay[y].map(function(l){return sum(l.filter(function(p){return p.k==='inps'&&p.v>0}).map(function(p){return p.v}))}));
+    var rit=sum(a.M.map(function(x){return x.ritAtt}));
+    if(a.forf){var imp=Math.max(0,a.base-contr), al=num(S.years[y].alq)/100; return {contr:contr,impon:imp,netta:imp*al,reg:0,com:0,rit:0,dov:imp*al,detr:0,lorda:imp*al}}
+    var O=S.oneri, rc=a.base+num(O.altriRedditi), ded=contr+Math.min(num(O.fondo),P.fondoMax)+num(O.altreDed), imp2=Math.max(0,rc-ded);
+    var lim=(S.ddl&&Y0+y===2027)?55000:50000, lorda=irpefLorda(imp2,lim);
+    var detr=detrAuton(rc)+0.19*(Math.max(0,num(O.sanitarie)-129.11)+Math.min(num(O.mutuo),4000)+num(O.altre19))+num(O.ristr)+num(O.altreDetr);
+    var netta=Math.max(0,lorda-detr);
+    return {contr:contr,impon:imp2,lorda:lorda,detr:Math.min(detr,lorda),netta:netta,reg:netta>0?imp2*num(S.addReg)/100:0,com:netta>0?imp2*num(S.addCom)/100:0,rit:rit,dov:netta-rit};
+  });
+  /* versamenti imposte */
+  var accT=[0,0,0], accC=[0,0,0], split=num(S.split)/100;
+  for(var y=0;y<4;y++){
+    var ay=Y0+y-1;
+    if(y===0)paga('imp',0,5,'Saldo imposte anno precedente',num(S.prior.saldoImp));
+    else {
+      var p=A[y-1], tp=T[y-1], k=p.forf?'sost':'irpef';
+      paga(k,y,5,(p.forf?'Saldo imposta sostitutiva ':'Saldo IRPEF ')+ay,tp.dov-accT[y-1]);
+      if(!p.forf)paga('add',y,5,'Saldo addizionali '+ay,tp.reg+tp.com-accC[y-1]);
+    }
+    if(y===3)break;
+    var a=A[y], kk=a.forf?'sost':'irpef', nome=a.forf?'imposta sostitutiva':'IRPEF';
+    var same=y>0&&A[y-1].forf===a.forf;
+    var stor=y===0?num(S.prior.baseImp):(same?Math.max(0,T[y-1].dov):0), prev=Math.max(0,T[y].dov), acc=S.years[y].accT;
+    var t=target(acc,stor,prev,1); if(acc.mode!=='fisso'&&t<=51.65)t=0; accT[y]=t;
+    if(t>0){ if(acc.mode!=='fisso'&&t<=257.52)paga(kk,y,10,'Acconto unico '+nome+' '+(Y0+y),t);
+      else{paga(kk,y,5,'1° acconto '+nome+' '+(Y0+y),t*split);paga(kk,y,10,'2° acconto '+nome+' '+(Y0+y),t*(1-split))} }
+    var minimo=Math.min(stor,prev); if(minimo>51.65&&t<minimo-1)warn.push({y:y,t:'Acconto '+nome+' '+(Y0+y)+' inferiore al minimo di '+eur(minimo-t)+': sanzione del 25% sulla differenza (riducibile con ravvedimento) più interessi.'});
+    if(!a.forf&&y>0&&!A[y-1].forf){accC[y]=T[y-1].com*0.3;paga('add',y,5,'Acconto addizionale comunale '+(Y0+y),accC[y])}
+  }
+  /* IVA e ritenute */
+  var prevQ4=0, ivaCred=0;
+  paga('iva',0,2,'Saldo IVA anno precedente',num(S.prior.ivaSaldo));
+  A.forEach(function(a,y){
+    var q=[0,0,0,0]; a.M.forEach(function(x,m){q[Math.floor(m/3)]+=x.ivaV-x.ivaA; if(x.ritColl){var ny=m===11?y+1:y,nm=(m+1)%12;pay[ny][nm].push({k:'rit',l:'Ritenuta collaboratore '+MESI[m],v:x.ritColl})}});
+    if(a.forf){prevQ4=0;return}
+    var mesi=[4,7,10];
+    for(var i=0;i<3;i++){var d=q[i]-ivaCred;if(d>0){ivaCred=0;pay[y][mesi[i]].push({k:'iva',l:'IVA '+(i+1)+'° trimestre (+1%)',v:d*1.01})}else ivaCred=-d}
+    var acc=0; if(prevQ4>0){acc=prevQ4*0.88;pay[y][11].push({k:'iva',l:'Acconto IVA (88%)',v:acc})}
+    var d4=q[3]-ivaCred-acc; if(d4>0){ivaCred=0;pay[y+1][2].push({k:'iva',l:'Saldo IVA '+(Y0+y)+' (+1%)',v:d4*1.01})}else ivaCred=-d4;
+    prevQ4=Math.max(0,q[3]);
+  });
+  /* compensazione dei crediti in F24, in ordine di tempo */
+  var bucket=0;
+  pay.forEach(function(anno){anno.forEach(function(l,m){
+    l.forEach(function(p){if(p.v<0)bucket-=p.v});
+    var out=[];l.forEach(function(p){if(p.v<0){out.push({k:'cred',l:p.l+': credito di '+eur(-p.v)+' da compensare',v:0});return}
+      var u=p.k==='cassaInt'?0:Math.min(bucket,p.v);bucket-=u;
+      out.push({k:p.k,l:p.l+(u>0.5?' (compensati '+eur(u)+')':''),v:p.v-u})});
+    anno[m]=out;
+  })});
+  cred.residuo=bucket;
+  /* righe mensili */
+  var cum=0;
+  var R=A.map(function(a,y){
+    var t=T[y], tasse=a.L+t.netta+t.reg+t.com;
+    var rows=a.M.map(function(x,m){
+      var P_=pay[y][m], g=function(ks){return sum(P_.filter(function(p){return ks.indexOf(p.k)>=0}).map(function(p){return p.v}))};
+      var inc=x.R+x.integr+x.ivaV-x.ritAtt, iv=g(['iva']), co=g(['inps','cassaInt']), im=g(['irpef','sost','add','imp']), rt=g(['rit']);
+      var collab=x.collab-x.ritColl;
+      var saldo=inc-x.spese-collab-iv-co-im-rt; cum+=saldo;
+      var acc=(a.comp?x.R/a.comp*Math.max(0,tasse-t.rit):0)+Math.max(0,x.ivaV-x.ivaA)+x.integr;
+      return {fisso:x.fisso,vari:x.vari,inc:inc,ritAtt:x.ritAtt,spese:x.spese,collab:collab+rt,iva:iv,contr:co,imp:im,saldo:saldo,cum:cum,acc:acc,det:P_};
+    });
+    var netto=a.comp-a.costi-a.L-t.netta-t.reg-t.com;
+    return {anno:Y0+y,forf:a.forf,rows:rows,comp:a.comp,costi:a.costi,dedOrd:a.dedOrd,base:a.base,L:a.L,t:t,netto:netto,collTot:a.collTot,
+      press:a.comp?tasse/a.comp*100:0};
+  });
+  /* controlli regime */
+  A.forEach(function(a,y){
+    var an=Y0+y, ddl=S.ddl&&an>=2027, lim=ddl?100000:85000;
+    if(!a.forf)return;
+    var prec=y===0?num(S.prior.ricavi):A[y-1].comp;
+    if(prec>lim)warn.push({y:y,t:'Forfettario '+an+' non ammesso: i compensi dell’anno prima superano '+eur(lim)+'.'});
+    if(a.comp>lim+(ddl?15000:15000))warn.push({y:y,t:'Nel '+an+' superi '+eur(lim+15000)+': uscita immediata dal forfettario, con IVA e IRPEF sull’anno (la simulazione non lo ricalcola).'});
+    else if(a.comp>85000)warn.push({y:y,t:'Nel '+an+' superi 85.000 €: '+(ddl?'con il DDL 2027 resti forfettario per le imposte ma l’IVA è dovuta (non calcolata qui).':'esci dal forfettario dall’anno dopo.')});
+    var C=S.coll; if(a.collTot>20000&&(C.tipo==='dip'||C.tipo==='cococo'||C.tipo==='occ'))warn.push({y:y,t:'Spese per personale oltre 20.000 € nel '+an+': incompatibili con il forfettario.'});
+    if(y>0&&!A[y-1].forf)warn.push({y:y,t:'Rientro in forfettario nel '+an+': verifica col commercialista il vincolo di opzione (libero se eri in contabilità semplificata, ris. 64/E 2018) e la rettifica IVA sui beni.'});
+  });
+  var coda=[];pay[3].forEach(function(l,m){l.forEach(function(p){if(p.v>0.5)coda.push({m:m,l:p.l,v:p.v})})});
+  return {anni:R,coda:coda,warn:warn,cred:cred};
+}
+function eur(v){var n=Math.round(v),s=String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');return (n<0?'−':'')+s+' €'}
+/* STATO */
+function e(n,g,imp,freq,iva,ded,det,x){var o={n:n,g:g,imp:imp,freq:freq,mese:1,anno:1,iva:iva,ded:ded,det:det,cap:''};for(var k in x)o[k]=x[k];return o}
+function yr(reg,f){return {regime:reg,fisso:f,vari:arr(12,function(){return 500}),alq:15,accT:{mode:'storico',val:100},accI:{mode:'storico',val:100}}}
+function defaults(){return {start:2027,ddl:true,cat:'gs',coeff:78,rid35:false,rivalsa:false,ritenuta:true,iva:22,infl:0,addReg:1.73,addCom:0.9,split:50,cassaAl:15,cassaMin:3000,cassaInt:4,cassaAcc:100,
+ years:[yr('F',36000),yr('O',48000),yr('F',42000)],
+ prior:{ricavi:0,saldoImp:0,saldoInps:0,rataFeb:0,baseImp:0,baseInps:0,ivaSaldo:0},
+ oneri:{fondo:0,altriRedditi:0,altreDed:0,sanitarie:0,mutuo:0,altre19:0,ristr:0,altreDetr:0},
+ coll:{tipo:'no',importo:1000,daMese:1,anni:[true,true,true],mensilita:13,oneri:31,buono:0,giorni:20,rimborsi:0},
+ exp:[
+ e('Affitto casa-studio (uso promiscuo)','Casa e ufficio',700,'m',0,50,0),
+ e('Affitto ufficio dedicato','Casa e ufficio',0,'m',22,100,100),
+ e('Condominio (promiscuo)','Casa e ufficio',0,'m',0,50,0),
+ e('Luce (promiscuo)','Casa e ufficio',120,'b',10,50,50),
+ e('Gas / riscaldamento (promiscuo)','Casa e ufficio',140,'b',22,50,50),
+ e('Acqua (promiscuo)','Casa e ufficio',0,'t',10,50,50),
+ e('TARI (promiscuo)','Casa e ufficio',0,'a',0,50,0,{mese:6}),
+ e('Internet casa/studio','Telefonia',30,'m',22,80,50),
+ e('Cellulare','Telefonia',20,'m',22,80,50),
+ e('Acquisto auto (ammortamento, tetto 18.076 €)','Veicoli',0,'u',22,20,40,{cap:'auto',mese:1}),
+ e('Noleggio a lungo termine (tetto 3.615 €)','Veicoli',0,'m',22,20,40,{cap:'nolo'}),
+ e('Leasing auto (quota deducibile)','Veicoli',0,'m',22,20,40),
+ e('Carburante / ricarica','Veicoli',120,'m',22,20,40),
+ e('Assicurazione auto','Veicoli',600,'a',0,20,0,{mese:3}),
+ e('Bollo auto','Veicoli',200,'a',0,20,0,{mese:1}),
+ e('Manutenzione e pneumatici','Veicoli',500,'a',22,20,40,{mese:10}),
+ e('Parcheggi e pedaggi','Veicoli',30,'m',22,20,40),
+ e('Buoni pasto / pasti titolare (75%, max 2%)','Pasti e viaggi',80,'m',4,75,100,{cap:'pasti'}),
+ e('Trasferte: treni, aerei','Pasti e viaggi',0,'m',10,100,0),
+ e('Trasferte: hotel e ristoranti','Pasti e viaggi',0,'m',10,75,100),
+ e('Rappresentanza (max 1%)','Pasti e viaggi',0,'a',22,100,100,{cap:'rappr',mese:12}),
+ e('Commercialista','Professionali',1500,'a',22,100,100,{mese:6}),
+ e('Consulente del lavoro / paghe','Professionali',0,'m',22,100,100),
+ e('Consulenze legali e altre','Professionali',0,'a',22,100,100),
+ e('Assicurazione RC professionale','Professionali',300,'a',0,100,0,{mese:2}),
+ e('Quota ordine / associazioni','Professionali',0,'a',0,100,0,{mese:2}),
+ e('Formazione e corsi (max 10.000 €)','Professionali',300,'a',22,100,100,{cap:'form',mese:9}),
+ e('PC e hardware (beni fino a 516 €)','Attrezzature',500,'a',22,100,100,{mese:5}),
+ e('Software e abbonamenti','Attrezzature',40,'m',22,100,100),
+ e('Cancelleria, stampe, postali','Attrezzature',20,'m',22,100,100),
+ e('PEC, firma digitale, fatturazione','Attrezzature',80,'a',22,100,100,{mese:1}),
+ e('Banca e POS','Attrezzature',8,'m',0,100,0),
+ e('Marketing e sito web','Attrezzature',0,'m',22,100,100),
+ e('Marca da bollo (fatture forfettarie)','Attrezzature',0,'m',0,100,0)
+]}}
+var KEY='fiscoPIVA_v1',S=defaults(),tab='dati',anno=0,aperto=-1;
+try{var sv=JSON.parse(localStorage.getItem(KEY));if(sv&&sv.years&&sv.exp)S=Object.assign(S,sv)}catch(err){}
+function salva(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(err){}}
+function get(p){return p.split('.').reduce(function(o,k){return o[k]},S)}
+function set(p,v){var a=p.split('.'),l=a.pop();var o=a.reduce(function(o,k){return o[k]},S);o[l]=v}
+function esc(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;')}
+function inp(p,l,type){return '<label><span>'+l+'</span><input data-p="'+p+'" '+(type==='text'?'type="text"':'type="number" step="any" inputmode="decimal"')+' value="'+esc(get(p))+'"></label>'}
+function sel(p,l,opts){var v=String(get(p));return '<label><span>'+l+'</span><select data-p="'+p+'">'+opts.map(function(o){return '<option value="'+o[0]+'"'+(String(o[0])===v?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select></label>'}
+function chk(p,l){return '<label class="ck"><input type="checkbox" data-p="'+p+'"'+(get(p)?' checked':'')+'><span>'+l+'</span></label>'}
+function card(t,body,open){var id=t.replace(/\W/g,'');return '<details data-id="'+id+'"'+((open&&aperti[id]!==false)||aperti[id]?' open':'')+'><summary>'+t+'</summary><div class="grid">'+body+'</div></details>'}
+var aperti={};
+var ACC=[['storico','Standard (su anno precedente)'],['prev','Previsionale (su anno in corso)'],['perc','Forzato: % dell’anno precedente'],['fisso','Forzato: importo in €']];
+
+function vDati(){
+  var h=card('Attività',sel('start','Primo anno simulato',[[2026,2026],[2027,2027],[2028,2028]])+
+    sel('cat','Previdenza',[['gs','Gestione separata INPS 26,07%'],['gsAltro','Gest. separata 24% (altra copertura/pensione)'],['art','INPS Artigiani'],['comm','INPS Commercianti'],['cassa','Cassa professionale']])+
+    sel('coeff','Coefficiente forfettario',[[78,'78% professionisti'],[67,'67% altre attività (es. recupero crediti 82.91)'],[62,'62% intermediari'],[86,'86% edilizia'],[40,'40% commercio/ristorazione'],[54,'54% ambulanti non alimentari']])+
+    (S.cat==='cassa'?inp('cassaAl','Aliquota soggettiva %')+inp('cassaMin','Contributo minimo €')+inp('cassaInt','Integrativo in fattura %')+inp('cassaAcc','Acconto standard %'):'')+
+    (S.cat==='art'||S.cat==='comm'?chk('rid35','Riduzione 35% INPS (forfettari)'):'')+
+    (S.cat.indexOf('gs')===0?chk('rivalsa','Addebito in fattura rivalsa INPS 4%'):'')+
+    chk('ritenuta','Clienti sostituti d’imposta: ritenuta 20% (solo ordinario)')+chk('ddl','Applica DDL Bilancio 2027 (non ancora legge)'),true);
+  S.years.forEach(function(Y,i){
+    var an=Number(S.start)+i;
+    h+=card('Anno '+(i+1)+' · '+an,sel('years.'+i+'.regime','Regime',[['F','Forfettario'],['O','Ordinario']])+inp('years.'+i+'.fisso','Compenso fisso annuo €')+
+      (Y.regime==='F'?sel('years.'+i+'.alq','Imposta sostitutiva',[[15,'15%'],[5,'5% nuova attività']]):'')+
+      '<div class="full sub">Variabile mese per mese (€)</div><div class="full mesi">'+MESI.map(function(m,j){return inp('years.'+i+'.vari.'+j,m)}).join('')+'</div>'+
+      '<div class="full row"><input type="number" id="vt'+i+'" inputmode="decimal" placeholder="Variabile annuo €"><button data-a="dist" data-i="'+i+'">Ripartisci su 12 mesi</button></div>'+
+      sel('years.'+i+'.accT.mode','Acconto imposte',ACC)+(/perc|fisso/.test(Y.accT.mode)?inp('years.'+i+'.accT.val',Y.accT.mode==='perc'?'% imposte':'Acconto imposte €'):'')+
+      sel('years.'+i+'.accI.mode','Acconto contributi',ACC)+(/perc|fisso/.test(Y.accI.mode)?inp('years.'+i+'.accI.val',Y.accI.mode==='perc'?'% contributi':'Acconto contributi €'):''),i===0);
+  });
+  h+=card('Aliquote',inp('iva','IVA sui compensi %')+inp('addReg','Addizionale regionale %')+inp('addCom','Addizionale comunale %')+sel('split','Rate acconto imposte',[[50,'50% + 50% (ISA e forfettari)'],[40,'40% + 60%']])+inp('infl','Aumento annuo spese %'));
+  h+=card('Deduzioni e detrazioni personali (solo ordinario)',inp('oneri.fondo','Fondo pensione €/anno (max 5.300)')+inp('oneri.altreDed','Altri oneri deducibili €')+inp('oneri.sanitarie','Spese sanitarie €')+inp('oneri.mutuo','Interessi mutuo prima casa €')+inp('oneri.altre19','Altre spese detraibili 19% €')+inp('oneri.ristr','Rata annua bonus casa/mobili €')+inp('oneri.altreDetr','Altre detrazioni (familiari…) €')+inp('oneri.altriRedditi','Altri redditi IRPEF €')+'<p class="full note">Il fondo pensione qui riduce solo l’IRPEF. Per vederne l’uscita di cassa aggiungilo anche tra le spese con deducibilità 0%.</p>');
+  h+=card('Anno precedente (se l’attività esiste già)',inp('prior.ricavi','Compensi incassati €')+inp('prior.saldoImp','Saldo imposte da pagare a giugno €')+inp('prior.saldoInps','Saldo contributi da pagare €')+inp('prior.baseImp','Imposta base per acconti €')+inp('prior.baseInps','Contributi base per acconti €')+inp('prior.ivaSaldo','Saldo IVA di marzo €')+(S.cat==='art'||S.cat==='comm'?inp('prior.rataFeb','Rata fissa di febbraio €'):''));
+  return h;
+}
+function vSpese(){
+  var groups={};S.exp.forEach(function(x,i){(groups[x.g]=groups[x.g]||[]).push(i)});
+  var h='<p class="note">Importi IVA inclusa. “Deducib.” riduce il reddito (ordinario), “IVA detr.” è la quota di IVA recuperata. Nel forfettario contano solo come uscite. Le percentuali sono modificabili: confermale col commercialista.</p>';
+  Object.keys(groups).forEach(function(g){
+    var att=groups[g].filter(function(i){return num(S.exp[i].imp)>0}).length;
+    h+='<details data-id="g'+g.replace(/\W/g,'')+'"'+(aperti['g'+g.replace(/\W/g,'')]?' open':'')+'><summary>'+g+' <em>'+att+' attive</em></summary>';
+    groups[g].forEach(function(i){var x=S.exp[i],p='exp.'+i+'.';
+      h+='<div class="spesa">'+(x.custom?inp(p+'n','Descrizione','text'):'<b>'+esc(x.n)+'</b>')+'<div class="g3">'+inp(p+'imp','Importo €')+sel(p+'freq','Frequenza',[['m','Mensile'],['b','Bimestrale'],['t','Trimestrale'],['a','Annuale'],['u','Una tantum']])+(/a|u/.test(x.freq)?sel(p+'mese','Mese',MESI.map(function(m,j){return [j+1,m]})):'<span></span>')+
+      inp(p+'ded','Deducib. %')+inp(p+'det','IVA detr. %')+inp(p+'iva','Aliq. IVA %')+(x.freq==='u'?sel(p+'anno','Anno',[[1,'Anno 1'],[2,'Anno 2'],[3,'Anno 3']]):'')+'</div></div>';
+    });
+    h+='</details>';
+  });
+  return h+'<button data-a="add" class="big">+ Aggiungi spesa</button>';
+}
+function vColl(){
+  var C=S.coll,h=sel('coll.tipo','Tipo di collaboratore',[['no','Nessuno'],['piva','Partita IVA ordinaria'],['pivaF','Partita IVA forfettaria'],['occ','Prestazione occasionale'],['cococo','Co.co.co.'],['dip','Dipendente']]);
+  if(C.tipo!=='no'){h+=inp('coll.importo',C.tipo==='dip'?'Lordo per mensilità €':'Compenso mensile €')+sel('coll.daMese','Parte da (anno 1)',MESI.map(function(m,j){return [j+1,m]}))+
+    [0,1,2].map(function(i){return chk('coll.anni.'+i,'Attivo nel '+(Number(S.start)+i))}).join('')+
+    (C.tipo==='dip'?sel('coll.mensilita','Mensilità',[[13,13],[14,14]])+inp('coll.oneri','Contributi e INAIL datore %'):'')+
+    inp('coll.buono','Buono pasto €/giorno')+inp('coll.giorni','Giorni al mese')+inp('coll.rimborsi','Rimborsi spese €/mese')+
+    '<p class="full note">Stima semplificata: per un dipendente fatti fare il cedolino dal consulente del lavoro. Il TFR è dedotto ma non esce di cassa.</p>'}
+  return '<div class="box grid">'+h+'</div>';
+}
+var COLS=[['fisso','Fisso'],['vari','Variabile'],['inc','Incassato'],['spese','Spese'],['collab','Collab.'],['iva','IVA'],['contr','Contributi'],['imp','Imposte'],['saldo','Saldo mese'],['cum','Cumulato'],['acc','Da accantonare']];
+function seg(){return '<div class="seg">'+[0,1,2].map(function(i){return '<button data-a="anno" data-i="'+i+'" class="'+(anno===i?'on':'')+'">'+(Number(S.start)+i)+'<small>'+(S.years[i].regime==='F'?'forfettario':'ordinario')+'</small></button>'}).join('')+'</div>'}
+function avvisi(R,y){var w=R.warn.filter(function(x){return y===undefined||x.y===y});return w.length?'<div class="warn">'+w.map(function(x){return '<p>⚠ '+x.t+'</p>'}).join('')+'</div>':''}
+function vMesi(R){
+  var A=R.anni[anno],cols=COLS.filter(function(c){return c[0]!=='collab'||S.coll.tipo!=='no'});
+  var h=seg()+avvisi(R,anno)+'<p class="note">Tocca un mese per vedere il dettaglio dei versamenti. Scorri la tabella di lato.</p><div class="scroll"><table><thead><tr><th>Mese</th>'+cols.map(function(c){return '<th>'+c[1]+'</th>'}).join('')+'</tr></thead><tbody>';
+  A.rows.forEach(function(r,m){
+    h+='<tr data-a="mese" data-i="'+m+'" class="'+(aperto===m?'on':'')+'"><th>'+(r.det.length?'● ':'')+MESI[m]+'</th>'+cols.map(function(c){return '<td class="'+(r[c[0]]<-0.5?'neg':'')+'">'+eur(r[c[0]])+'</td>'}).join('')+'</tr>';
+    if(aperto===m)h+='<tr class="det"><td colspan="'+(cols.length+1)+'"><div>'+(r.det.length?r.det.map(function(p){return '<p><span>'+p.l+'</span><b>'+eur(p.v)+'</b></p>'}).join(''):'<p>Nessun versamento.</p>')+(r.ritAtt?'<p><span>Ritenute trattenute dai clienti</span><b>'+eur(r.ritAtt)+'</b></p>':'')+'</div></td></tr>';
+  });
+  h+='<tr class="tot"><th>Totale</th>'+cols.map(function(c){return '<td>'+(c[0]==='cum'?eur(A.rows[11].cum):eur(sum(A.rows.map(function(r){return r[c[0]]}))))+'</td>'}).join('')+'</tr></tbody></table></div>';
+  return h+'<button data-a="csv" class="big">Scarica CSV dei 3 anni</button>';
+}
+function tab3(head,rows){return '<div class="scroll"><table><thead><tr>'+head.map(function(x){return '<th>'+x+'</th>'}).join('')+'</tr></thead><tbody>'+rows.map(function(r){return '<tr><th>'+r[0]+'</th>'+r.slice(1).map(function(c){return '<td>'+c+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table></div>'}
+function vRiep(R){
+  var A=R.anni,head=['Voce'].concat(A.map(function(a){return a.anno+(a.forf?' F':' O')}));
+  function row(l,f){return [l].concat(A.map(f))}
+  var h=avvisi(R)+'<h2>Per competenza</h2>'+tab3(head,[
+    row('Compensi',function(a){return eur(a.comp)}),row('Costi (netto IVA detratta)',function(a){return eur(a.costi)}),
+    row('Costi dedotti',function(a){return a.forf?'forfait':eur(a.dedOrd)}),
+    row('Reddito attività',function(a){return eur(a.base)}),row('Contributi dovuti',function(a){return eur(a.L)}),
+    row('Contributi dedotti (pagati)',function(a){return eur(a.t.contr)}),row('Imponibile fiscale',function(a){return eur(a.t.impon)}),
+    row('Detrazioni',function(a){return a.forf?'—':eur(a.t.detr)}),row('IRPEF / sostitutiva',function(a){return eur(a.t.netta)}),
+    row('Addizionali',function(a){return eur(a.t.reg+a.t.com)}),row('Ritenute subite',function(a){return eur(a.t.rit)}),
+    row('<b>Netto annuo</b>',function(a){return '<b>'+eur(a.netto)+'</b>'}),row('<b>Netto medio/mese</b>',function(a){return '<b>'+eur(a.netto/12)+'</b>'}),
+    row('Imposte + contributi',function(a){return a.press.toFixed(1).replace('.',',')+'%'})]);
+  h+='<h2>Per cassa</h2>'+tab3(head,[row('Saldo dell’anno',function(a){return eur(sum(a.rows.map(function(r){return r.saldo})))}),row('Versamenti fiscali e INPS',function(a){return eur(sum(a.rows.map(function(r){return r.iva+r.contr+r.imp})))}),row('Mese più pesante',function(a){var b=0;a.rows.forEach(function(r,m){if(r.saldo<a.rows[b].saldo)b=m});return MESI[b]+' '+eur(a.rows[b].saldo)})]);
+  var alt=function(reg){var c=JSON.parse(JSON.stringify(S));c.years.forEach(function(y){y.regime=reg});return simula(c)},F=alt('F'),O=alt('O');
+  var comb=[['Il tuo scenario',R],['Sempre forfettario',F],['Sempre ordinario',O]];
+  h+='<h2>Confronto netto</h2>'+tab3(['Scenario'].concat(A.map(function(a){return a.anno}),['3 anni']),comb.map(function(c){return [c[0]].concat(c[1].anni.map(function(a){return eur(a.netto)}),[eur(sum(c[1].anni.map(function(a){return a.netto})))])}));
+  if(F.warn.some(function(w){return /non ammesso|immediata|20\.000/.test(w.t)}))h+='<p class="note">Con questi numeri “sempre forfettario” non è del tutto ammissibile.</p>';
+  h+='<h2>Da pagare nel '+(Number(S.start)+3)+'</h2>'+(R.coda.length?tab3(['Versamento','Mese','Importo'],R.coda.map(function(p){return [p.l,MESI[p.m],eur(p.v)]})):'<p class="note">Niente.</p>');
+  var cr=sum(Object.keys(R.cred).map(function(k){return R.cred[k]}));if(cr>1)h+='<p class="note">Crediti d’imposta/contributi non ancora compensati: '+eur(cr)+'.</p>';
+  h+='<h2>Cosa è semplificato</h2><p class="note">Stima, non dichiarazione. Valori INPS 2026 usati anche per gli anni successivi; incasso nello stesso mese della fattura; scadenze riportate al mese; IVA trimestrale per opzione; niente IRAP (non dovuta dalle persone fisiche); non gestiti plusvalenze, ammortamenti oltre l’auto, riordino detrazioni per redditi alti, reverse charge.</p><button data-a="exp" class="big">Esporta i dati</button><button data-a="imp" class="big">Importa dati</button><button data-a="reset" class="big">Ripristina esempio</button><input type="file" id="file" accept=".json" hidden>';
+  return h;
+}
+function render(){
+  var R=simula(S),a=R.anni;
+  document.getElementById('kpi').innerHTML=a.map(function(x){return '<div><small>'+x.anno+' · '+(x.forf?'forf.':'ord.')+'</small><b>'+eur(x.netto/12)+'</b><small>netto/mese</small></div>'}).join('');
+  document.getElementById('view').innerHTML=tab==='dati'?vDati():tab==='spese'?vSpese():tab==='coll'?vColl():tab==='mesi'?vMesi(R):vRiep(R);
+  [].forEach.call(document.querySelectorAll('nav button'),function(b){b.className=b.dataset.t===tab?'on':''});
+}
+function scarica(nome,testo,tipo){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([testo],{type:tipo}));a.download=nome;document.body.appendChild(a);a.click();a.remove()}
+document.addEventListener('toggle',function(ev){var id=ev.target.dataset&&ev.target.dataset.id;if(id)aperti[id]=ev.target.open},true);
+document.addEventListener('change',function(ev){
+  var t=ev.target;
+  if(t.id==='file'){var f=new FileReader();f.onload=function(){try{var d=JSON.parse(f.result);if(!d.years||!d.exp)throw 0;var old=S;S=Object.assign(defaults(),d);try{simula(S)}catch(x){S=old;throw x}salva();render()}catch(x){alert('File non valido')}};f.readAsText(t.files[0]);return}
+  var p=t.dataset.p;if(!p)return;
+  var v=t.type==='checkbox'?t.checked:t.value;
+  if(t.type==='number'||/^(start|coeff|split)$|\.(alq|mese|anno|daMese|mensilita)$/.test(p))v=num(v);
+  set(p,v);salva();
+  /* ridisegna senza perdere il punto */
+  var y=window.scrollY;setTimeout(function(){var f=document.activeElement&&document.activeElement.dataset.p;render();window.scrollTo(0,y);if(f){var el=document.querySelector('[data-p="'+f+'"]');if(el)el.focus({preventScroll:true})}},0);
+});
+document.addEventListener('click',function(ev){
+  var b=ev.target.closest('[data-a],nav button');if(!b)return;
+  if(b.dataset.t){tab=b.dataset.t;render();window.scrollTo(0,0);return}
+  var a=b.dataset.a,i=Number(b.dataset.i),y=window.scrollY,sx=document.querySelector('.scroll'),left=sx?sx.scrollLeft:0;
+  if(a==='anno'){anno=i;aperto=-1}
+  else if(a==='mese'){aperto=aperto===i?-1:i}
+  else if(a==='dist'){var v=document.getElementById('vt'+i).value;if(v==='')return;S.years[i].vari=arr(12,function(){return Math.round(num(v)/12*100)/100});salva()}
+  else if(a==='add'){S.exp.push(e('Nuova spesa','Altre spese',0,'m',22,100,100,{custom:true}));aperti.gAltrespese=true;salva()}
+  else if(a==='csv'){var R=simula(S),out='Anno;Regime;Mese;'+COLS.map(function(c){return c[1]}).join(';')+'\n';R.anni.forEach(function(an){an.rows.forEach(function(r,m){out+=an.anno+';'+(an.forf?'F':'O')+';'+MESI[m]+';'+COLS.map(function(c){return r[c[0]].toFixed(2).replace('.',',')}).join(';')+'\n'})});scarica('simulazione-tasse.csv','﻿'+out,'text/csv');return}
+  else if(a==='exp'){scarica('dati-simulazione.json',JSON.stringify(S),'application/json');return}
+  else if(a==='imp'){document.getElementById('file').click();return}
+  else if(a==='reset'){if(!confirm('Cancello i tuoi dati e ripristino l’esempio?'))return;S=defaults();salva()}
+  render();window.scrollTo(0,y);var s2=document.querySelector('.scroll');if(s2&&a==='mese')s2.scrollLeft=left;
+});
+render();
+</script><script>if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(function(){})</script></body></html>
