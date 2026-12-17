@@ -35,7 +35,7 @@ td.c-sum{font-weight:700}
 #cloud{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:13px;color:var(--mut)}#cloud:empty{display:none}#cloud button.big{margin:0;width:auto;padding:8px 14px}
 .riep tr.media th,.riep tr.media td{font-style:italic;color:var(--mut)}.riep.mens td:last-child,.riep.mens thead th:last-child{background:var(--soft);color:var(--ink);font-weight:700}
 .legenda span{padding:2px 6px;border-radius:4px;color:var(--ink)}
-@media(min-width:1100px){.scroll table th,.scroll table td{padding-left:7px;padding-right:7px}}</style></head><body><header><h1>Simulatore tasse Partita IVA <small style="display:inline">v1.18.0</small></h1><div id="cloud"></div><div id="scen"></div><div id="modi"></div><div id="kpi"></div></header><main id="view"></main><nav><button data-t="dati">Dati</button><button data-t="spese">Spese</button><button data-t="coll">Collab.</button><button data-t="mesi">Mesi</button><button data-t="pag">Pagamenti</button><button data-t="prosp">Prospetto</button><button data-t="riep">Riepilogo</button></nav><script>/* MOTORE DI CALCOLO */
+@media(min-width:1100px){.scroll table th,.scroll table td{padding-left:7px;padding-right:7px}}</style></head><body><header><h1>Simulatore tasse Partita IVA <small style="display:inline">v1.19.0</small></h1><div id="cloud"></div><div id="scen"></div><div id="modi"></div><div id="kpi"></div></header><main id="view"></main><nav><button data-t="dati">Dati</button><button data-t="spese">Spese</button><button data-t="coll">Collab.</button><button data-t="mesi">Mesi</button><button data-t="pag">Pagamenti</button><button data-t="prosp">Prospetto</button><button data-t="riep">Riepilogo</button></nav><script>/* MOTORE DI CALCOLO */
 var MESI=['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
 var P={gs:0.2607,gsAltro:0.24,massGS:122295,minimale:18808,fisso:{art:4521.36,comm:4611.64},al:{art:0.24,comm:0.2448},soglia2:56224,fondoMax:5300};
 function parAnno(a){
@@ -787,10 +787,56 @@ function riepCassa(R){
     '<h2>Riepilogo cumulato</h2>'+tab(['Voce'].concat(A.map(function(a){return 'Fino al '+a.anno})),function(r){var c=0;return r.v.map(function(v){c+=v;return r.stock?v:c})})+
     '<p class="note">Il fondo pensione è indicato a parte dalle altre uscite. Saldo e giacenza sono la situazione a fine anno, quindi non si sommano'+(saldo0?'; il saldo include la giacenza iniziale di '+eur(saldo0):'')+'.</p>';
 }
+/* stesse tabelle del confronto, solo P.IVA, per lo scenario aperto */
+function riepMesi(R){
+  var att=(num(S.meseInizio)||1)-1,A=R.anni,matP=0;
+  var testa=function(p,u){return [p,'Entrata lorda','Prelevato','Resta in azienda','Accantonamento spese maturate','Netto su conto azienda','Prel. + netto conto',u]};
+  var valori=function(r,acc){return [r.lordo+r.ivaV,r.prel,r.saldo-r.prel,acc,r.saldo-r.prel-acc,r.saldo-acc]};
+  var opt={diff:[2,4,5]},anni=[],tot=[0,0,0,0,0,0],mesi='',dati=[],nTot=0,ultN=1,ultMat=0;
+  A.forEach(function(a,y){
+    var t=[0,0,0,0,0,0],righe=[],mat=0,n=0,ini=matP;
+    var prev=S.years[y].prev?' *':'';
+    a.rows.forEach(function(r,m){
+      if(y===0&&m<att)return;
+      var v=valori(r,r.mat-matP);matP=r.mat;mat=r.matN||0;n++;
+      v.forEach(function(q,i){t[i]+=q});righe.push(rigaCf(MESI[m],v.concat([mat]),opt));
+    });
+    if(!n)return;
+    righe.push(rigaCf('Totale',t.concat([mat]),{cls:'forte',diff:opt.diff}));
+    righe.push(rigaCf('Media mese',t.concat([mat]).map(function(q){return q/n}),{cls:'media',diff:opt.diff}));
+    mesi+='<h3>'+a.anno+prev+'</h3>'+tabCf(testa('Mese','Maturato da pagare nel '+(a.anno+1)),righe,'mens');
+    t.forEach(function(q,i){tot[i]+=q});nTot+=n;ultN=n;ultMat=mat;
+    anni.push(rigaCf(a.anno+prev+(n<12?' ('+n+' mesi)':''),t.concat([mat]),opt));
+    var fine=a.rows[11];
+    dati.push({Y:a.anno+prev,lordo:t[0],prel:t[1],resta:t[2],cassa:t[1]+t[2],ini:ini,fine:fine.mat,acc:fine.matAcc,vero:t[1]+t[2]+ini-fine.mat,fondo:sum(a.rows.map(function(r){return r.fondo}))});
+  });
+  if(!anni.length)return '';
+  anni.push(rigaCf('Totale',tot.concat([ultMat]),{cls:'forte',diff:opt.diff}));
+  anni.push(rigaCf('Media mese',tot.map(function(q){return q/nTot}).concat([ultMat/ultN]),{cls:'media',diff:opt.diff}));
+  var n=dati.length,col=function(k,tt,segno){var v=dati.map(function(d){return (segno||1)*d[k]});return v.concat([tt===undefined?sum(v):tt])};
+  var tit=function(x){return '<tr class="tit"><th>'+x+'</th><td colspan="'+(n+1)+'"></td></tr>'};
+  var r=[tit('Solo cassa'),
+    rigaCf('Entrata lorda',col('lordo')),
+    rigaCf('Prelevato',col('prel')),
+    rigaCf('Rimasto sul conto azienda',col('resta'),{tutte:true}),
+    rigaCf('P.IVA di cassa',col('cassa'),{cls:'forte',tutte:true}),
+    tit('Situazione vera'),
+    rigaCf('+ maturato l’anno prima, pagato ora',col('ini',dati[0].ini)),
+    rigaCf('− già maturato, da pagare dopo (a fine anno)',col('fine',-dati[n-1].fine,-1)),
+    rigaCf('di cui acconti anno successivo',col('acc',dati[n-1].acc)),
+    rigaCf('P.IVA netto vero',col('vero'),{cls:'forte',tutte:true}),
+    tit('Con fondo pensione'),
+    rigaCf('Versato al fondo pensione',col('fondo')),
+    rigaCf('Netto vero + fondo pensione',dati.map(function(d){return d.vero+d.fondo}).concat([sum(dati.map(function(d){return d.vero+d.fondo}))]),{cls:'forte',tutte:true})];
+  return '<h2>Totali per anno</h2>'+tabCf(['Voce'].concat(dati.map(function(d){return d.Y}),['Totale']),r)+
+    '<h2>Riepilogo anni</h2>'+tabCf(testa('Anno','Maturato da pagare l’anno dopo'),anni,'mens')+
+    '<p class="note"><b>Resta in azienda</b> = incassi meno pagamenti e prelievo, al lordo delle spese future. <b>Netto su conto azienda</b> = resta − accantonamento. Il saldo iniziale del conto non è compreso. Il maturato non si somma: nel Totale vale quello dell’ultimo anno.'+(S.years.slice(0,S.n).some(function(y){return y.prev})?' * = anno simulato.':'')+'</p>'+
+    '<h2>Mese per mese</h2>'+mesi;
+}
 function vRiep(R){
   var A=R.anni,head=['Voce'].concat(A.map(function(a){return a.anno+(a.forf?' F':' O')}));
   function row(l,f){return [l].concat(A.map(f))}
-  var h=avvisi(R)+riepCassa(R)+'<h2>Per competenza</h2>'+tab3(head,[
+  var h=avvisi(R)+riepMesi(R)+riepCassa(R)+'<h2>Per competenza</h2>'+tab3(head,[
     row('Compensi',function(a){return eur(a.comp)}),row('Costi (netto IVA detratta)',function(a){return eur(a.costi)}),
     row('Costi dedotti',function(a){return a.forf?'forfait':eur(a.dedOrd)}),
     row('Reddito attività',function(a){return eur(a.base)}),row('Contributi dovuti',function(a){return eur(a.L)}),
