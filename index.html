@@ -35,7 +35,7 @@ td.c-sum{font-weight:700}
 #cloud{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:13px;color:var(--mut)}#cloud:empty{display:none}#cloud button.big{margin:0;width:auto;padding:8px 14px}
 .riep tr.media th,.riep tr.media td{font-style:italic;color:var(--mut)}.riep.mens td:last-child,.riep.mens thead th:last-child{background:var(--soft);color:var(--ink);font-weight:700}
 .legenda span{padding:2px 6px;border-radius:4px;color:var(--ink)}
-@media(min-width:1100px){.scroll table th,.scroll table td{padding-left:7px;padding-right:7px}}</style></head><body><header><h1>Simulatore tasse Partita IVA <small style="display:inline">v1.19.0</small></h1><div id="cloud"></div><div id="scen"></div><div id="modi"></div><div id="kpi"></div></header><main id="view"></main><nav><button data-t="dati">Dati</button><button data-t="spese">Spese</button><button data-t="coll">Collab.</button><button data-t="mesi">Mesi</button><button data-t="pag">Pagamenti</button><button data-t="prosp">Prospetto</button><button data-t="riep">Riepilogo</button></nav><script>/* MOTORE DI CALCOLO */
+@media(min-width:1100px){.scroll table th,.scroll table td{padding-left:7px;padding-right:7px}}</style></head><body><header><h1>Simulatore tasse Partita IVA <small style="display:inline">v1.20.0</small></h1><div id="cloud"></div><div id="scen"></div><div id="modi"></div><div id="kpi"></div></header><main id="view"></main><nav><button data-t="dati">Dati</button><button data-t="spese">Spese</button><button data-t="coll">Collab.</button><button data-t="mesi">Mesi</button><button data-t="pag">Pagamenti</button><button data-t="prosp">Prospetto</button><button data-t="riep">Riepilogo</button></nav><script>/* MOTORE DI CALCOLO */
 var MESI=['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
 var P={gs:0.2607,gsAltro:0.24,massGS:122295,minimale:18808,fisso:{art:4521.36,comm:4611.64},al:{art:0.24,comm:0.2448},soglia2:56224,fondoMax:5300};
 function parAnno(a){
@@ -65,6 +65,8 @@ function annoBase(S,y){
   });
   var caps={rappr:0,pasti:0,form:0,nolo:0}, dedOrd=0, costoNetto=0;
   S.exp.forEach(function(e){
+    /* vitto e alloggio in trasferta: stesso tetto del 2% dei pasti */
+    if(!e.cap&&/^Trasferte: hotel/.test(e.n))e=Object.assign({},e,{cap:'pasti'});
     var al=num(e.iva)/100, ded=num(e.ded)/100, det=num(e.det)/100;
     for(var m=0;m<12;m++){
       var qui=inMese(e,y,m); if(e.freq==='u'&&y===0&&num(e.anno)===1&&num(e.mese)-1<s0)qui=m===s0;
@@ -256,7 +258,7 @@ function defaults(){return {start:2027,ddl:true,cat:'gs',coeff:78,rid35:false,ri
  years:[yr('F',36000),yr('O',48000),yr('F',42000)],
  prior:{ricavi:0,saldoImp:0,saldoInps:0,rataFeb:0,baseImp:0,baseInps:0,ivaSaldo:0},
  oneri:{fondo:0,altriRedditi:0,altreDed:0,sanitarie:0,mutuo:0,altre19:0,ristr:0,altreDetr:0},
- modo:'A',saldo0:0,meseInizio:1,n:3,stip:[0,0,0],
+ modo:'B',saldo0:0,meseInizio:1,n:3,stip:[0,0,0],
  coll:{tipo:'no',importo:1000,daMese:1,anni:[true,true,true],mensilita:13,oneri:31,buono:0,giorni:20,rimborsi:0},
  exp:[
  e('Affitto casa-studio (uso promiscuo)','Casa e ufficio',700,'m',0,50,0),
@@ -517,9 +519,11 @@ function disegnaCloud(){
 }
 function programma(){if(!CL.user)return;clearTimeout(CL.timer);CL.stato='Modifiche da salvare…';disegnaCloud();CL.timer=setTimeout(sincronizza,1500)}
 function errore(e){var c=e&&e.code||'';return /permission-denied/.test(c)?'Non salvato: mancano le regole Firestore.':/unauthorized-domain/.test(c)?'Accesso negato: dominio non autorizzato in Firebase.':/operation-not-allowed|configuration-not-found/.test(c)?'Accesso Google non attivo in Firebase.':/popup-closed|cancelled-popup/.test(c)?'Accesso annullato.':'Non salvato online ('+(c||'connessione assente')+'). Riprovo alla prossima modifica.'}
+/* una volta sola: porta gli scenari salvati su "spese di casa pagate da me" */
+function migraModo(w){if(w.v120)return;w.list.forEach(function(c){if(c.s)c.s.modo='B'});w.v120=true}
 function daCloud(d,uid){
   var n=JSON.parse(d.data);if(!n.list||!n.list[n.i]||!n.list[n.i].s)throw {code:'copia online non valida'};
-  n.upd=d.upd;W=n;VUOTO=false;S=Object.assign(defaults(),copia(W.list[W.i].s));allunga();
+  n.upd=d.upd;migraModo(n);W=n;VUOTO=false;S=Object.assign(defaults(),copia(W.list[W.i].s));allunga();
   CL.imp=undefined;anno=Math.min(anno,S.n-1);aperto=-1;salva();CL.imp=impronta(W);memo(uid,d.upd);render();
 }
 function sincronizza(){
@@ -900,6 +904,7 @@ function render(){
   var alt=JSON.parse(JSON.stringify(S));alt.modo=S.modo==='B'?'A':'B';var R2=simula(alt);
   var mA=S.modo==='B'?R2.maxPrel:R.maxPrel, mB=S.modo==='B'?R.maxPrel:R2.maxPrel;
   document.getElementById('modi').innerHTML=[['A','Tutto dal conto azienda',mA],['B','Spese di casa pagate da me',mB]].map(function(m){return '<button data-a="modo" data-m="'+m[0]+'" class="'+((S.modo||'A')===m[0]?'on':'')+'">'+m[1]+'<small>prelievo max '+eur(m[2])+'/mese</small></button>'}).join('');
+  if(S.modo!=='B')document.getElementById('modi').innerHTML+='<div class="warn" style="flex-basis:100%;grid-column:1/-1"><p>⚠ In questa vista anche casa, bollette e auto escono dal conto azienda. Se le paghi con il prelievo, le stai contando due volte: tocca “Spese di casa pagate da me”.</p></div>';
   document.getElementById('kpi').innerHTML=a.map(function(x){return '<div><small>'+x.anno+' · '+(x.forf?'forf.':'ord.')+(S.years[x.anno-Number(S.start)].prev?' · prev.':'')+'</small><b>'+eur(x.netto/x.mesi)+'</b><small>netto/mese</small><small>fondo pensione versato a fine anno</small><strong>'+eur(x.rows[11].fcum)+'</strong></div>'}).join('');
   document.getElementById('view').innerHTML=tab==='dati'?vDati():tab==='spese'?vSpese():tab==='coll'?vColl():tab==='pag'?vPag(R):tab==='confr'?vConfr():tab==='mesi'?vMesi(R):tab==='prosp'?vProsp(R):vRiep(R);
   [].forEach.call(document.querySelectorAll('nav button'),function(b){b.className=b.dataset.t===tab?'on':''});
@@ -959,6 +964,7 @@ document.addEventListener('click',function(ev){
   else if(a==='reset'){if(!confirm('Cancello i tuoi dati e ripristino l’esempio?'))return;S=defaults();salva()}
   render();window.scrollTo(0,y);var s2=document.querySelector('.scroll');if(s2&&a==='mese')s2.scrollLeft=left;
 });
+if(!W.v120){migraModo(W);S.modo='B';salva()}
 render();
 W.list[W.i].s=S;CL.imp=impronta(W);avviaCloud();
 </script><script>if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(function(){})</script></body></html>
