@@ -35,7 +35,7 @@ td.c-sum{font-weight:700}
 #cloud{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:13px;color:var(--mut)}#cloud:empty{display:none}#cloud button.big{margin:0;width:auto;padding:8px 14px}
 .riep tr.media th,.riep tr.media td{font-style:italic;color:var(--mut)}.riep.mens td:last-child,.riep.mens thead th:last-child{background:var(--soft);color:var(--ink);font-weight:700}
 .legenda span{padding:2px 6px;border-radius:4px;color:var(--ink)}
-@media(min-width:1100px){.scroll table th,.scroll table td{padding-left:7px;padding-right:7px}}</style></head><body><header><h1>Simulatore tasse Partita IVA <small style="display:inline">v1.16.0</small></h1><div id="cloud"></div><div id="scen"></div><div id="modi"></div><div id="kpi"></div></header><main id="view"></main><nav><button data-t="dati">Dati</button><button data-t="spese">Spese</button><button data-t="coll">Collab.</button><button data-t="mesi">Mesi</button><button data-t="pag">Pagamenti</button><button data-t="prosp">Prospetto</button><button data-t="riep">Riepilogo</button></nav><script>/* MOTORE DI CALCOLO */
+@media(min-width:1100px){.scroll table th,.scroll table td{padding-left:7px;padding-right:7px}}</style></head><body><header><h1>Simulatore tasse Partita IVA <small style="display:inline">v1.17.0</small></h1><div id="cloud"></div><div id="scen"></div><div id="modi"></div><div id="kpi"></div></header><main id="view"></main><nav><button data-t="dati">Dati</button><button data-t="spese">Spese</button><button data-t="coll">Collab.</button><button data-t="mesi">Mesi</button><button data-t="pag">Pagamenti</button><button data-t="prosp">Prospetto</button><button data-t="riep">Riepilogo</button></nav><script>/* MOTORE DI CALCOLO */
 var MESI=['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
 var P={gs:0.2607,gsAltro:0.24,massGS:122295,minimale:18808,fisso:{art:4521.36,comm:4611.64},al:{art:0.24,comm:0.2448},soglia2:56224,fondoMax:5300};
 function parAnno(a){
@@ -307,27 +307,66 @@ function vScen(){
   return '<div class="scbar">'+W.list.map(function(c,i){var m=simula(i===W.i?S:copia(c.s)).maxPrel;return '<button data-a="sc" data-i="'+i+'" class="'+(i===W.i&&tab!=='confr'?'on':'')+'"><span>'+esc(c.nome)+'</span><small>max '+eur(m)+'/mese</small></button>'}).join('')+'<button data-a="sccopia" class="nuovo">＋ Copia scenario</button><button data-a="confr" class="'+(tab==='confr'?'on':'')+'">⚖ Confronto<br>dipendente</button></div>'+
     (tab==='confr'?'':'<div class="scnome"><input type="text" id="scnome" aria-label="Nome dello scenario" value="'+esc(W.list[W.i].nome)+'">'+(W.list.length>1?'<button data-a="scdel">'+(delSc?'Conferma: elimina':'Elimina')+'</button>':'')+'</div>');
 }
-/* previsione anno prossimo sulla media dei compensi fino al mese corrente */
-var confPrev=false;
-function media(R){
-  var d=new Date(),Y=d.getFullYear(),M=d.getMonth(),f=0,v=0,n=0;
-  R.anni.forEach(function(A){A.rows.forEach(function(r,m){if(m>=A.s0&&(A.anno<Y||(A.anno===Y&&m<=M))){f+=r.fisso;v+=r.vari;n++}})});
-  return {f:n?f/n:0,v:n?v/n:0,n:n,fino:MESI[M]+' '+Y,anno:Y+1,t:Y+1-Number(S.start)};
+/* simula il prossimo anno sulla media mensile dei compensi già realizzati */
+var SIM={fino:null,base:null,regime:null};
+function mesiReali(){
+  /* indici assoluti (anno*12+mese) dall'inizio attività; "fino" = ultimo mese con compensi veri */
+  var att=Number(S.start)*12+(num(S.meseInizio)||1)-1, d=new Date(), oggi=d.getFullYear()*12+d.getMonth();
+  var max=Math.min(oggi,Number(S.start)*12+S.n*12-1), busta=null;
+  if(W.dip)Object.keys(W.dip.m).forEach(function(k){var v=W.dip.m[k];if(/^\d{4}-\d{2}$/.test(k)&&v.n!==''&&v.n!==undefined){var x=Number(k.slice(0,4))*12+Number(k.slice(5))-1;if(busta===null||x>busta)busta=x}});
+  var def=busta!==null?busta:oggi-1;
+  var fino=SIM.fino!==null?Number(SIM.fino):def;
+  return {att:att,max:max,fino:Math.max(att,Math.min(fino,max))};
 }
-function boxPrev(R){
-  var p=media(R);if(!p.n||p.t<1||p.t>5)return '';
-  var es=p.t<S.n,fatta=es&&S.years[p.t].prev;
-  return '<div class="box"><button data-a="prevedi" class="big" style="margin-top:0">'+(confPrev?'Conferma: sostituisci i compensi del '+p.anno:(es?'Ricalcola il ':'＋ Prevedi il ')+p.anno+' sulla media fino a oggi')+'</button><p class="note">Media '+eur(p.f+p.v)+' al mese (fisso '+eur(p.f)+' + variabile '+eur(p.v)+') su '+p.n+' mesi, fino a '+p.fino+'.'+(fatta?' Il '+p.anno+' è una previsione: regime e importi si cambiano in Dati.':'')+'</p></div>';
+function mediaDi(base){
+  var M=mesiReali(),f=0,v=0,n=0;
+  for(var x=M.att;x<=M.fino;x++){
+    var Y=Math.floor(x/12),i=Y-Number(S.start);if(base!=='tutto'&&Y!==Number(base))continue;
+    f+=num(S.years[i].fisso)/12;v+=num(S.years[i].vari[x%12]);n++;
+  }
+  return {f:n?f/n:0,v:n?v/n:0,n:n};
 }
-function prevedi(){
-  var p=media(simula(S)),es=p.t<S.n;
-  if(es&&!S.years[p.t].prev&&!confPrev){confPrev=true;return}
-  confPrev=false;
-  if(!es){S.n=p.t+1;allunga()}
-  var Yp=S.years[p.t],ult=S.years[p.t-1];
-  Yp.regime=es?Yp.regime:ult.regime;Yp.fisso=Math.round(p.f*1200)/100;Yp.vari=arr(12,function(){return Math.round(p.v*100)/100});
-  if(!es){Yp.accT=copia(defaults().years[0].accT);Yp.accI=copia(defaults().years[0].accI)}
-  Yp.prev=true;anno=p.t;aperto=-1;salva();
+function nomeMese(x){return MESI[x%12]+' '+Math.floor(x/12)}
+function parSim(){
+  var M=mesiReali(),Yf=Math.floor(M.fino/12),anni=[],Y;
+  for(Y=Math.floor(M.att/12);Y<=Yf;Y++)anni.push(Y);
+  var base=SIM.base!==null&&(SIM.base==='tutto'||anni.indexOf(Number(SIM.base))>=0)?SIM.base:String(Yf);
+  var nuovo=Yf+1,t=nuovo-Number(S.start),bi=base==='tutto'?Yf-Number(S.start):Number(base)-Number(S.start);
+  return {M:M,Yf:Yf,anni:anni,base:base,nuovo:nuovo,t:t,regime:SIM.regime||S.years[bi].regime,m:mediaDi(base)};
+}
+function boxSim(){
+  var M=mesiReali();if(M.att>M.max)return '';
+  var p=parSim(),op=function(v,l,s){return '<option value="'+v+'"'+(String(v)===String(s)?' selected':'')+'>'+l+'</option>'};
+  var campo=function(l,k,o){return '<label><span>'+l+'</span><select data-sim="'+k+'">'+o+'</select></label>'};
+  var fino='',x;for(x=M.att;x<=M.max;x++)fino+=op(x,nomeMese(x),M.fino);
+  var basi=p.anni.map(function(Y){var m=mediaDi(String(Y));return op(Y,'Media '+Y+' ('+m.n+' mesi): '+eur(m.f+m.v),p.base)}).join('');
+  var tm=mediaDi('tutto');basi+=op('tutto','Media di tutto il periodo ('+tm.n+' mesi): '+eur(tm.f+tm.v),p.base);
+  var mancano=11-(M.fino%12);
+  var testo=p.t>5?'La simulazione arriva al massimo a 6 anni.':
+    (mancano?'I mesi '+MESI[M.fino%12+1]+(mancano>1?'–Dic':'')+' '+p.Yf+' e tutto il '+p.nuovo:'Tutto il '+p.nuovo)+' avranno '+eur(p.m.f+p.m.v)+' al mese. Creo uno scenario a parte: quello attuale non cambia.';
+  return '<div class="box grid"><p class="full" style="margin:0"><b>Simula il prossimo anno</b></p>'+campo('Compensi veri inseriti fino a','fino',fino)+campo('Quale media copiare','base',basi)+
+    campo('Regime '+p.nuovo,'regime',op('F','Forfettario',p.regime)+op('O','Ordinario',p.regime))+
+    '<p class="full note">'+testo+'</p>'+(p.t<=5?'<button data-a="simula" class="full big">Simula il '+p.nuovo+'</button>':'')+'</div>';
+}
+function simulaAnno(){
+  var p=parSim();if(p.t>5||!p.m.n)return;
+  var tondo=function(x){return Math.round(x*100)/100},avg=p.m.f+p.m.v;
+  var nomeBase=W.list[W.i].nome.replace(/ · sim \d{4}$/,''),nome=nomeBase+' · sim '+p.nuovo;
+  salva();var dati=copia(S);
+  var j=-1;W.list.forEach(function(c,i){if(c.nome===nome)j=i});
+  if(j>=0&&j!==W.i&&!confirm('Lo scenario “'+nome+'” esiste già. Lo sostituisco?'))return;
+  if(j<0){W.list.push({nome:nome,s:dati});j=W.list.length-1}else W.list[j].s=dati;
+  apri(j);
+  var t=p.t;if(t>=S.n){S.n=t+1;allunga()}
+  /* completa l'anno in corso: resta il fisso, il variabile porta il mese alla media */
+  var ci=p.Yf-Number(S.start),C=S.years[ci];
+  for(var m=p.M.fino%12+1;m<12;m++)C.vari[m]=tondo(p.base==='tutto'?Math.max(0,avg-num(C.fisso)/12):p.m.v);
+  if(p.base!=='tutto'&&Number(p.base)!==p.Yf)for(m=p.M.fino%12+1;m<12;m++)C.vari[m]=tondo(Math.max(0,avg-num(C.fisso)/12));
+  var N=S.years[t],U=S.years[ci];
+  N.regime=p.regime;N.fisso=tondo(p.m.f*12);N.vari=arr(12,function(){return tondo(p.m.v)});
+  N.accT=copia(defaults().years[0].accT);N.accI=copia(defaults().years[0].accI);N.alq=U.alq;N.fondo=U.fondo;N.prev=true;
+  S.stip[t]=S.stip[ci];S.coll.anni[t]=S.coll.anni[ci];
+  anno=t;aperto=-1;tab='mesi';salva();
 }
 /* confronto con il lavoro dipendente */
 var riemp={l:'',n:'',t:''};
@@ -562,7 +601,7 @@ function riempi(){
 /* tabella pagamenti */
 function vPag(R){
   anno=Math.min(anno,S.n-1);var A=R.anni[anno],tot=0;
-  var h=boxPrev(R)+seg()+'<div class="scroll pag"><table class="pagam"><thead><tr><th>Mese</th><th>Cosa pagare</th><th>Totale da pagare</th></tr></thead><tbody>';
+  var h=boxSim()+seg()+'<div class="scroll pag"><table class="pagam"><thead><tr><th>Mese</th><th>Cosa pagare</th><th>Totale da pagare</th></tr></thead><tbody>';
   A.rows.forEach(function(r,m){
     var voci=r.det.filter(function(p){return Math.abs(p.v)>0.5}).map(function(p){return [p.l,p.v]});
     var rit=sum(r.det.filter(function(p){return p.k==='rit'}).map(function(p){return p.v}));
@@ -592,7 +631,7 @@ var aperti={};
 var ACC=[['storico','Standard (su anno precedente)'],['prev','Previsionale (su anno in corso)'],['perc','Forzato: % dell’anno precedente'],['fisso','Forzato: importo in €']];
 
 function vDati(){
-  var h=card('Attività',sel('start','Primo anno simulato',[2024,2025,2026,2027,2028].map(function(a){return [a,a]}))+sel('meseInizio','Inizio attività (nel primo anno)',MESI.map(function(m,j){return [j+1,'1° '+m]}))+sel('n','Numero di anni',[[3,3],[4,4],[5,5],[6,6]])+
+  var h=boxSim()+card('Attività',sel('start','Primo anno simulato',[2024,2025,2026,2027,2028].map(function(a){return [a,a]}))+sel('meseInizio','Inizio attività (nel primo anno)',MESI.map(function(m,j){return [j+1,'1° '+m]}))+sel('n','Numero di anni',[[3,3],[4,4],[5,5],[6,6]])+
     sel('cat','Previdenza',[['gs','Gestione separata INPS 26,07%'],['gsAltro','Gest. separata 24% (altra copertura/pensione)'],['art','INPS Artigiani'],['comm','INPS Commercianti'],['cassa','Cassa professionale']])+
     sel('coeff','Coefficiente forfettario',[[78,'78% professionisti'],[67,'67% altre attività (es. recupero crediti 82.91)'],[62,'62% intermediari'],[86,'86% edilizia'],[40,'40% commercio/ristorazione'],[54,'54% ambulanti non alimentari']])+
     (S.cat==='cassa'?inp('cassaAl','Aliquota soggettiva %')+inp('cassaMin','Contributo minimo €')+inp('cassaInt','Integrativo in fattura %')+inp('cassaAcc','Acconto standard %'):'')+
@@ -802,6 +841,7 @@ document.addEventListener('change',function(ev){
     setTimeout(function(){var e=document.activeElement&&document.activeElement.dataset,k=e&&(e.dm?'[data-dm="'+e.dm+'"]':e.rp?'[data-rp="'+e.rp+'"]':'');render();window.scrollTo(0,yy);if(k){var el=document.querySelector(k);if(el)el.focus({preventScroll:true})}},0);
     return;
   }
+  if(t.dataset.sim){SIM[t.dataset.sim]=t.value;setTimeout(render,0);return}
   var p=t.dataset.p;if(!p)return;
   var v=t.type==='checkbox'?t.checked:t.value;
   if(t.type==='number'||/^(start|coeff|split|n|meseInizio)$|\.(alq|mese|anno|daMese|mensilita)$/.test(p))v=num(v);
@@ -814,12 +854,11 @@ document.addEventListener('click',function(ev){
   if(b.dataset.t){tab=b.dataset.t;render();window.scrollTo(0,0);return}
   var a=b.dataset.a,i=Number(b.dataset.i),y=window.scrollY,sx=document.querySelector('.scroll'),left=sx?sx.scrollLeft:0;
   if(a!=='scdel')delSc=false;
-  if(a!=='prevedi')confPrev=false;
   if(a==='confr'){tab='confr';render();window.scrollTo(0,0);return}
   else if(a==='riempi'){riempi()}
   else if(a==='tfr'){ricalcolaTfr()}
   else if(a==='tfrcum'){daCumulato()}
-  else if(a==='prevedi'){prevedi()}
+  else if(a==='simula'){simulaAnno();render();window.scrollTo(0,0);return}
   else if(a==='sc'){salva();if(tab==='confr')tab='mesi';apri(i)}
   else if(a==='sccopia'){salva();if(tab==='confr')tab='dati';W.list.push({nome:W.list[W.i].nome+' (copia)',s:copia(S)});apri(W.list.length-1)}
   else if(a==='scdel'){if(!delSc)delSc=true;else{W.list.splice(W.i,1);if(W.dip)W.dip.sc=0;apri(Math.max(0,W.i-1))}}
