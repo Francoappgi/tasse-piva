@@ -32,7 +32,7 @@ td.c-sum{font-weight:700}
 .dipm input{padding:6px 4px;min-width:64px;text-align:right}.dipm td,.dipm th{padding:4px}.dipm th:first-child{min-width:52px}.box.grid button.full{justify-self:stretch}
 .dipm tr.ex th{color:var(--acc)}.dipm tr.ex td,.dipm tr.ex th{background:var(--soft)}
 .legenda span{padding:2px 6px;border-radius:4px;color:var(--ink)}
-@media(min-width:1100px){.scroll table th,.scroll table td{padding-left:7px;padding-right:7px}}</style></head><body><header><h1>Simulatore tasse Partita IVA <small style="display:inline">v1.12.1</small></h1><div id="scen"></div><div id="modi"></div><div id="kpi"></div></header><main id="view"></main><nav><button data-t="dati">Dati</button><button data-t="spese">Spese</button><button data-t="coll">Collab.</button><button data-t="mesi">Mesi</button><button data-t="pag">Pagamenti</button><button data-t="prosp">Prospetto</button><button data-t="riep">Riepilogo</button></nav><script>/* MOTORE DI CALCOLO */
+@media(min-width:1100px){.scroll table th,.scroll table td{padding-left:7px;padding-right:7px}}</style></head><body><header><h1>Simulatore tasse Partita IVA <small style="display:inline">v1.12.2</small></h1><div id="scen"></div><div id="modi"></div><div id="kpi"></div></header><main id="view"></main><nav><button data-t="dati">Dati</button><button data-t="spese">Spese</button><button data-t="coll">Collab.</button><button data-t="mesi">Mesi</button><button data-t="pag">Pagamenti</button><button data-t="prosp">Prospetto</button><button data-t="riep">Riepilogo</button></nav><script>/* MOTORE DI CALCOLO */
 var MESI=['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
 var P={gs:0.2607,gsAltro:0.24,massGS:122295,minimale:18808,fisso:{art:4521.36,comm:4611.64},al:{art:0.24,comm:0.2448},soglia2:56224,fondoMax:5300};
 function parAnno(a){
@@ -365,6 +365,11 @@ function calcDip(){
   var att=Number(c.start)*12+(num(c.meseInizio)||1)-1;
   return {fino:ult<0?null:mesi[ult].k,dopo:tutti.length-mesi.length,anni:anni,tot:tot,fuori:fuori,n:mesi.length,att:att,vuoti:mesi.filter(function(k){var v=D.m[k.k];return !v||v.n===''||v.n===undefined}).length};
 }
+/* se l'app è aperta in più schede, ricarica i dati salvati dall'altra per non sovrascriverli */
+window.addEventListener('storage',function(ev){
+  if(ev.key!=='fiscoPIVA_scen'||!ev.newValue)return;
+  try{var n=JSON.parse(ev.newValue);if(!n.list||!n.list[n.i]||!n.list[n.i].s)return;W=n;S=Object.assign(defaults(),copia(W.list[W.i].s));allunga();anno=Math.min(anno,S.n-1);render()}catch(x){}
+});
 function vConfr(){
   var D=dip(),C=calcDip(),T=C.tot,diff=T.piva-T.dipTot,mesi=mesiDip();
   var et=function(k){return MESI[+k.split('-')[1]-1]+' '+k.split('-')[0]};
@@ -392,6 +397,7 @@ function vConfr(){
     '<p class="note"><b>Non è nei numeri:</b> da P.IVA non hai ferie, permessi e malattia pagati, NASpI, né le tutele sul licenziamento; guadagni libertà di organizzazione e la possibilità di avere più clienti. Ferie e festività vanno considerate nei compensi che inserisci.</p>';
   h+='<h2>I tuoi mesi da dipendente</h2><div class="box grid">'+[['l','Lordo mensile €'],['n','Netto mensile €'],['t','TFR mensile € (vuoto = 6,91% del lordo)']].map(function(f){return campo(0,f[1],'<input type="number" step="any" inputmode="decimal" data-rp="'+f[0]+'" value="'+esc(riemp[f[0]])+'">')}).join('')+
     '<button data-a="riempi" class="full">Riempi i mesi vuoti con questi valori</button><p class="full note">Le righe 13ª e 14ª prendono i valori del mese (in grigio): correggile se l’importo è diverso, di solito il netto è un po’ più basso. Correggi anche premi e aumenti.</p></div>';
+  h+='<div class="box"><p class="note">I dati restano solo in questo browser e a questo indirizzo. Salva un file di backup (scenari e buste paga) e ricaricalo se spariscono o se cambi dispositivo.</p><button data-a="exp" class="big">Salva backup</button><button data-a="imp" class="big">Carica backup</button><input type="file" id="file" accept=".json" hidden></div>';
   h+='<div class="scroll pag"><table class="dipm"><thead><tr><th>Mese</th><th>Lordo</th><th>Netto</th><th>TFR</th></tr></thead><tbody>'+mesi.map(function(k){var v=D.m[k.k]||{};
     return '<tr><th>'+MESI[k.m]+' '+String(k.Y).slice(2)+'</th>'+['l','n','t'].map(function(f){return '<td><input type="number" step="any" inputmode="decimal" aria-label="'+f+' '+k.k+'" data-dm="'+k.k+'.'+f+'" value="'+esc(v[f]===undefined?'':v[f])+'"></td>'}).join('')+'</tr>'+extra(D,k).map(function(e){var x=D.m[e.k]||{},b=D.m[k.k]||{};
       return '<tr class="ex"><th>'+e.n+' '+String(k.Y).slice(2)+'</th>'+['l','n','t'].map(function(f){return '<td><input type="number" step="any" inputmode="decimal" aria-label="'+f+' '+e.k+'" data-dm="'+e.k+'.'+f+'" placeholder="'+esc(b[f]===undefined?'':b[f])+'" value="'+esc(x[f]===undefined?'':x[f])+'"></td>'}).join('')+'</tr>'}).join('')}).join('')+'</tbody></table></div>';
@@ -574,7 +580,7 @@ function vRiep(R){
   if(F.warn.some(function(w){return /non ammesso|immediata|20\.000/.test(w.t)}))h+='<p class="note">Con questi numeri “sempre forfettario” non è del tutto ammissibile.</p>';
   h+='<h2>Da pagare nel '+(Number(S.start)+S.n)+'</h2>'+(R.coda.length?tab3(['Versamento','Mese','Importo'],R.coda.map(function(p){return [p.l,MESI[p.m],eur(p.v)]})):'<p class="note">Niente.</p>');
   var cr=sum(Object.keys(R.cred).map(function(k){return R.cred[k]}));if(cr>1)h+='<p class="note">Crediti d’imposta/contributi non ancora compensati: '+eur(cr)+'.</p>';
-  h+='<h2>Cosa è semplificato</h2><p class="note">Stima, non dichiarazione. Regole e valori INPS di ciascun anno fino al 2026; dopo il 2026 quelli del 2026; incasso nello stesso mese della fattura; scadenze riportate al mese; IVA trimestrale per opzione; niente IRAP (non dovuta dalle persone fisiche); non gestiti plusvalenze, ammortamenti oltre l’auto, riordino detrazioni per redditi alti, reverse charge.</p><button data-a="exp" class="big">Esporta i dati</button><button data-a="imp" class="big">Importa dati</button><button data-a="reset" class="big">Ripristina esempio</button><input type="file" id="file" accept=".json" hidden>';
+  h+='<h2>Cosa è semplificato</h2><p class="note">Stima, non dichiarazione. Regole e valori INPS di ciascun anno fino al 2026; dopo il 2026 quelli del 2026; incasso nello stesso mese della fattura; scadenze riportate al mese; IVA trimestrale per opzione; niente IRAP (non dovuta dalle persone fisiche); non gestiti plusvalenze, ammortamenti oltre l’auto, riordino detrazioni per redditi alti, reverse charge.</p><button data-a="exp" class="big">Salva backup (tutti gli scenari e buste paga)</button><button data-a="imp" class="big">Carica backup</button><button data-a="reset" class="big">Ripristina esempio</button><input type="file" id="file" accept=".json" hidden>';
   return h;
 }
 function vProsp(R){
@@ -630,7 +636,12 @@ function scarica(nome,testo,tipo){var a=document.createElement('a');a.href=URL.c
 document.addEventListener('toggle',function(ev){var id=ev.target.dataset&&ev.target.dataset.id;if(id)aperti[id]=ev.target.open},true);
 document.addEventListener('change',function(ev){
   var t=ev.target;
-  if(t.id==='file'){var f=new FileReader();f.onload=function(){try{var d=JSON.parse(f.result);if(!d.years||!d.exp)throw 0;var old=S;S=Object.assign(defaults(),d);try{allunga();simula(S)}catch(x){S=old;throw x}salva();render()}catch(x){alert('File non valido')}};f.readAsText(t.files[0]);return}
+  if(t.id==='file'){var f=new FileReader();f.onload=function(){try{var d=JSON.parse(f.result);
+      if(d.tipo==='tasse-piva-backup'){
+        var B=d.W;if(!B||!B.list||!B.list[B.i]||!B.list.every(function(c){return c.s&&c.s.years&&c.s.exp}))throw 0;
+        if(!confirm('Sostituisco scenari e buste paga con quelli del file?'))return;
+        W=B;apri(W.i);render();return}
+      if(!d.years||!d.exp)throw 0;var old=S;S=Object.assign(defaults(),d);try{allunga();simula(S)}catch(x){S=old;throw x}salva();render()}catch(x){alert('File non valido')}};f.readAsText(t.files[0]);return}
   if(t.id==='scnome'){W.list[W.i].nome=t.value.trim()||('Scenario '+(W.i+1));salva();var sp=document.querySelector('.scbar .on span');if(sp)sp.textContent=W.list[W.i].nome;return}
   var ds=t.dataset;
   if(ds.rp){riemp[ds.rp]=t.value;return}
@@ -668,7 +679,7 @@ document.addEventListener('click',function(ev){
   else if(a==='dist'){var v=document.getElementById('vt'+i).value;if(v==='')return;var s0=i===0?(num(S.meseInizio)||1)-1:0;S.years[i].vari=arr(12,function(m){return m<s0?0:Math.round(num(v)/(12-s0)*100)/100});salva()}
   else if(a==='add'){S.exp.push(e('Nuova spesa','Altre spese',0,'m',22,100,100,{custom:true}));aperti.gAltrespese=true;salva()}
   else if(a==='csv'){var R=simula(S),out='Anno;Regime;Mese;'+COLS.map(function(c){return c[1]}).join(';')+'\n';R.anni.forEach(function(an){an.rows.forEach(function(r,m){out+=an.anno+';'+(an.forf?'F':'O')+';'+MESI[m]+';'+COLS.map(function(c){return r[c[0]].toFixed(2).replace('.',',')}).join(';')+'\n'})});scarica('simulazione-tasse.csv','﻿'+out,'text/csv');return}
-  else if(a==='exp'){scarica('dati-simulazione.json',JSON.stringify(S),'application/json');return}
+  else if(a==='exp'){salva();scarica('backup-tasse-piva.json',JSON.stringify({tipo:'tasse-piva-backup',W:W}),'application/json');return}
   else if(a==='imp'){document.getElementById('file').click();return}
   else if(a==='reset'){if(!confirm('Cancello i tuoi dati e ripristino l’esempio?'))return;S=defaults();salva()}
   render();window.scrollTo(0,y);var s2=document.querySelector('.scroll');if(s2&&a==='mese')s2.scrollLeft=left;
