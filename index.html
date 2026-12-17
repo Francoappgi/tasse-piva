@@ -32,8 +32,9 @@ td.c-sum{font-weight:700}
 .dipm input{padding:6px 4px;min-width:64px;text-align:right}.dipm td,.dipm th{padding:4px}.dipm th:first-child{min-width:52px}.box.grid button.full{justify-self:stretch}
 .dipm tr.ex th{color:var(--acc)}.dipm tr.ex td,.dipm tr.ex th{background:var(--soft)}
 .riep.mens thead th{white-space:normal;vertical-align:bottom}
+#cloud{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:13px;color:var(--mut)}#cloud:empty{display:none}#cloud button.big{margin:0;width:auto;padding:8px 14px}
 .legenda span{padding:2px 6px;border-radius:4px;color:var(--ink)}
-@media(min-width:1100px){.scroll table th,.scroll table td{padding-left:7px;padding-right:7px}}</style></head><body><header><h1>Simulatore tasse Partita IVA <small style="display:inline">v1.13.0</small></h1><div id="scen"></div><div id="modi"></div><div id="kpi"></div></header><main id="view"></main><nav><button data-t="dati">Dati</button><button data-t="spese">Spese</button><button data-t="coll">Collab.</button><button data-t="mesi">Mesi</button><button data-t="pag">Pagamenti</button><button data-t="prosp">Prospetto</button><button data-t="riep">Riepilogo</button></nav><script>/* MOTORE DI CALCOLO */
+@media(min-width:1100px){.scroll table th,.scroll table td{padding-left:7px;padding-right:7px}}</style></head><body><header><h1>Simulatore tasse Partita IVA <small style="display:inline">v1.14.0</small></h1><div id="cloud"></div><div id="scen"></div><div id="modi"></div><div id="kpi"></div></header><main id="view"></main><nav><button data-t="dati">Dati</button><button data-t="spese">Spese</button><button data-t="coll">Collab.</button><button data-t="mesi">Mesi</button><button data-t="pag">Pagamenti</button><button data-t="prosp">Prospetto</button><button data-t="riep">Riepilogo</button></nav><script>/* MOTORE DI CALCOLO */
 var MESI=['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
 var P={gs:0.2607,gsAltro:0.24,massGS:122295,minimale:18808,fisso:{art:4521.36,comm:4611.64},al:{art:0.24,comm:0.2448},soglia2:56224,fondoMax:5300};
 function parAnno(a){
@@ -295,6 +296,7 @@ function defaults(){return {start:2027,ddl:true,cat:'gs',coeff:78,rid35:false,ri
 var KEY='fiscoPIVA_v1',S=defaults(),tab='dati',anno=0,aperto=-1;
 /* scenari: ognuno ha i suoi dati completi */
 var KEYS='fiscoPIVA_scen',W={i:0,list:[{nome:'Scenario 1',s:null}]},delSc=false;
+var VUOTO=true;try{VUOTO=!localStorage.getItem(KEYS)&&!localStorage.getItem(KEY)}catch(err){}
 try{var sw=JSON.parse(localStorage.getItem(KEYS));if(sw&&sw.list&&sw.list[sw.i])W=sw}catch(err){}
 try{var sv=W.list[W.i].s||JSON.parse(localStorage.getItem(KEY));if(sv&&sv.years&&sv.exp)S=Object.assign(S,sv)}catch(err){}
 allunga();
@@ -413,6 +415,72 @@ function mensile(C){
   });
   return h;
 }
+/* salvataggio online: Firebase (accesso Google), un documento per utente */
+var CFG={apiKey:'AIzaSyBtyF1boI3Lrar57On1JMn_WDm6XBXlAww',authDomain:'contacaffe-7613c.firebaseapp.com',projectId:'contacaffe-7613c'};
+var KEYC='fiscoPIVA_cloud', CL={on:false,user:null,stato:'',busy:false,ancora:false,timer:null,db:null};
+function ora(ms){var d=new Date(ms),z=function(n){return ('0'+n).slice(-2)};return z(d.getDate())+'/'+z(d.getMonth()+1)+' '+z(d.getHours())+':'+z(d.getMinutes())}
+function giorno(ms){return new Date(ms).toISOString().slice(0,10)}
+/* impronta dei dati: cambiare scheda aperta non è una modifica */
+function impronta(w){return JSON.stringify({l:w.list,d:w.dip?{da:w.dip.da,a:w.dip.a,t13:w.dip.t13,t14:w.dip.t14,m:w.dip.m}:null})}
+function segnaModifica(){
+  var x=impronta(W);if(x===CL.imp)return;
+  if(CL.imp!==undefined){W.upd=Date.now();VUOTO=false;programma()}
+  CL.imp=x;
+}
+function memo(uid,upd){try{if(upd===undefined)return Number(JSON.parse(localStorage.getItem(KEYC)||'{}')[uid])||0;var m=JSON.parse(localStorage.getItem(KEYC)||'{}');m[uid]=upd;localStorage.setItem(KEYC,JSON.stringify(m))}catch(x){}return 0}
+function stato(t){CL.stato=t;disegnaCloud()}
+function disegnaCloud(){
+  var e=document.getElementById('cloud');if(!e)return;
+  if(!CL.on){e.innerHTML='';return}
+  e.innerHTML=CL.user?'<span>☁ '+esc(CL.stato)+'</span><button data-cl="esci">Esci</button>':'<button data-cl="entra" class="big">☁ Accedi con Google per salvare online</button>'+(CL.stato?'<span>'+esc(CL.stato)+'</span>':'');
+}
+function programma(){if(!CL.user)return;clearTimeout(CL.timer);CL.stato='Modifiche da salvare…';disegnaCloud();CL.timer=setTimeout(sincronizza,1500)}
+function errore(e){var c=e&&e.code||'';return /permission-denied/.test(c)?'Non salvato: mancano le regole Firestore.':/unauthorized-domain/.test(c)?'Accesso negato: dominio non autorizzato in Firebase.':/operation-not-allowed|configuration-not-found/.test(c)?'Accesso Google non attivo in Firebase.':/popup-closed|cancelled-popup/.test(c)?'Accesso annullato.':'Non salvato online ('+(c||'connessione assente')+'). Riprovo alla prossima modifica.'}
+function daCloud(d,uid){
+  var n=JSON.parse(d.data);if(!n.list||!n.list[n.i]||!n.list[n.i].s)throw {code:'copia online non valida'};
+  n.upd=d.upd;W=n;VUOTO=false;S=Object.assign(defaults(),copia(W.list[W.i].s));allunga();
+  CL.imp=undefined;anno=Math.min(anno,S.n-1);aperto=-1;salva();CL.imp=impronta(W);memo(uid,d.upd);render();
+}
+function sincronizza(){
+  if(!CL.user)return;
+  if(CL.busy){CL.ancora=true;return}
+  CL.busy=true;var uid=CL.user.uid,ref=CL.db.collection('tasse-piva').doc(uid);
+  ref.get({source:'server'}).then(function(snap){
+    var d=snap.exists?snap.data():null,ult=memo(uid);
+    var invia=function(){
+      if(!W.upd){W.upd=Date.now();salva()}
+      var u=W.upd,doc={data:JSON.stringify(W),upd:u};
+      return ref.set(doc).then(function(){return ref.collection('giorni').doc(giorno(u)).set(doc)}).then(function(){memo(uid,u);stato('Salvato online '+ora(u))});
+    };
+    if(!d){if(VUOTO){stato('Collegato: salvo alla prima modifica.');return}return invia()}
+    var n=JSON.parse(d.data);
+    if(impronta(n)===impronta(W)){W.upd=d.upd;memo(uid,d.upd);salva();stato('Salvato online '+ora(d.upd));return}
+    var locale=!VUOTO&&(W.upd||1)!==ult, remoto=d.upd!==ult;
+    if(VUOTO||(remoto&&!locale)){daCloud(d,uid);stato('Dati caricati da online ('+ora(d.upd)+')');return}
+    if(!remoto)return invia();
+    if(confirm('Online c’è una versione diversa, salvata il '+ora(d.upd)+'.\n\nOK = usa quella online\nAnnulla = tieni quella di questo dispositivo')){
+      return ref.collection('giorni').doc(giorno(d.upd)+'-scartata-locale').set({data:JSON.stringify(W),upd:W.upd||Date.now()}).then(function(){daCloud(d,uid);stato('Dati caricati da online ('+ora(d.upd)+')')});
+    }
+    return ref.collection('giorni').doc(giorno(d.upd)+'-sostituita').set(d).then(invia);
+  }).catch(function(e){stato(errore(e))}).then(function(){CL.busy=false;if(CL.ancora){CL.ancora=false;sincronizza()}});
+}
+function avviaCloud(){
+  var parti=function(){
+    firebase.initializeApp(CFG);CL.db=firebase.firestore();CL.on=true;
+    firebase.auth().onAuthStateChanged(function(u){CL.user=u;CL.stato=u?'Controllo la copia online…':'';disegnaCloud();if(u)sincronizza()});
+  };
+  document.addEventListener('click',function(ev){
+    var b=ev.target.closest&&ev.target.closest('[data-cl]');if(!b)return;
+    if(b.dataset.cl==='entra')firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(function(e){stato(errore(e))});
+    else firebase.auth().signOut();
+  });
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')sincronizza()});
+  window.addEventListener('online',sincronizza);
+  if(window.firebase){parti();return}
+  if(!/github\.io$/.test(location.hostname))return;
+  var i=0,f=['app','auth','firestore'];
+  (function carica(){if(i===f.length){parti();return}var s=document.createElement('script');s.src='https://www.gstatic.com/firebasejs/10.12.2/firebase-'+f[i++]+'-compat.js';s.onload=carica;document.head.appendChild(s)})();
+}
 function vConfr(){
   var D=dip(),C=calcDip(),T=C.tot,diff=T.piva-T.dipTot,mesi=mesiDip();
   var et=function(k){return MESI[+k.split('-')[1]-1]+' '+k.split('-')[0]};
@@ -474,7 +542,7 @@ function allunga(){
   while(S.coll.anni.length<S.n)S.coll.anni.push(S.coll.anni[S.coll.anni.length-1]);
 }
 function anni(){return arr(S.n,function(i){return i})}
-function salva(){W.list[W.i].s=S;try{localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(KEYS,JSON.stringify(W))}catch(err){}}
+function salva(){W.list[W.i].s=S;segnaModifica();try{localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(KEYS,JSON.stringify(W))}catch(err){}}
 function get(p){return p.split('.').reduce(function(o,k){return o[k]},S)}
 function set(p,v){var a=p.split('.'),l=a.pop();var o=a.reduce(function(o,k){return o[k]},S);o[l]=v}
 function esc(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;')}
@@ -727,4 +795,5 @@ document.addEventListener('click',function(ev){
   render();window.scrollTo(0,y);var s2=document.querySelector('.scroll');if(s2&&a==='mese')s2.scrollLeft=left;
 });
 render();
+W.list[W.i].s=S;CL.imp=impronta(W);avviaCloud();
 </script><script>if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(function(){})</script></body></html>
