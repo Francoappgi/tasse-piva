@@ -41,8 +41,8 @@ td.c-sum{font-weight:700}
 .foglio section{margin-top:14px;overflow-x:auto}.foglio h2{font-size:15px;margin:0 0 4px;color:#0f6b52}
 table.cli{font-size:12px}table.cli th,table.cli td{padding:5px 6px;border-bottom:1px solid #dde3df}table.cli th:first-child{position:static;background:none;font-weight:400;text-align:left;white-space:normal;min-width:110px}table.cli thead th{vertical-align:bottom;font-weight:700}table.cli thead small{color:#666;font-weight:400}
 table.cli tr.forte th,table.cli tr.forte td{font-weight:700;border-top:1px solid #111}table.cli tr.chiave th,table.cli tr.chiave td{font-weight:700;background:#e3f1ec;border-top:2px solid #0f6b52;font-size:13px}
-.foglio .neg{color:#b3362b}.foglio .nota{font-size:11px;color:#555;margin-top:12px}
-@media print{@page{size:A4;margin:10mm}body{background:#fff!important;padding:0!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}header,nav,.noprint{display:none!important}main{padding:0!important}.foglio{padding:0;border-radius:0}.foglio section{overflow:visible;break-inside:avoid}.sintesi{grid-template-columns:repeat(3,1fr)}table.cli{font-size:10px}table.cli th,table.cli td{padding:3px 4px}table.cli th:first-child{min-width:0}}</style></head><body><header><h1>Simulatore tasse Partita IVA <small style="display:inline">v1.21.0</small></h1><div id="cloud"></div><div id="scen"></div><div id="modi"></div><div id="kpi"></div></header><main id="view"></main><nav><button data-t="dati">Dati</button><button data-t="spese">Spese</button><button data-t="coll">Collab.</button><button data-t="mesi">Mesi</button><button data-t="pag">Pagamenti</button><button data-t="prosp">Prospetto</button><button data-t="riep">Riepilogo</button></nav><script>/* MOTORE DI CALCOLO */
+.foglio .neg{color:#b3362b}.foglio .box{background:#f4f5f3}.foglio select{background:#fff;color:#111}.foglio .box label span{color:#555}table.patr{font-size:14px}table.patr th,table.patr td{padding:8px 6px}.foglio .nota{font-size:11px;color:#555;margin-top:12px}
+@media print{@page{size:A4;margin:10mm}body{background:#fff!important;padding:0!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}header,nav,.noprint{display:none!important}main{padding:0!important}.foglio{padding:0;border-radius:0}.foglio section{overflow:visible;break-inside:avoid}.sintesi{grid-template-columns:repeat(3,1fr)}table.cli{font-size:10px}table.cli th,table.cli td{padding:3px 4px}table.cli th:first-child{min-width:0}}</style></head><body><header><h1>Simulatore tasse Partita IVA <small style="display:inline">v1.22.0</small></h1><div id="cloud"></div><div id="scen"></div><div id="modi"></div><div id="kpi"></div></header><main id="view"></main><nav><button data-t="dati">Dati</button><button data-t="spese">Spese</button><button data-t="coll">Collab.</button><button data-t="mesi">Mesi</button><button data-t="pag">Pagamenti</button><button data-t="prosp">Prospetto</button><button data-t="riep">Riepilogo</button></nav><script>/* MOTORE DI CALCOLO */
 var MESI=['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
 var P={gs:0.2607,gsAltro:0.24,massGS:122295,minimale:18808,fisso:{art:4521.36,comm:4611.64},al:{art:0.24,comm:0.2448},soglia2:56224,fondoMax:5300};
 function parAnno(a){
@@ -845,7 +845,27 @@ function riepMesi(R){
     '<h2>Mese per mese</h2>'+mesi;
 }
 /* riepilogo semplice da stampare e consegnare al cliente */
-var STM={on:false,anno:'tutti'};
+var STM={on:false,anno:'tutti',cosa:'tutto'};
+/* situazione patrimoniale tra due mesi (indici: mesi dal gennaio del primo anno) */
+var SP={da:null,a:null};
+function patr(R){
+  var rows=[];R.anni.forEach(function(a){rows=rows.concat(a.rows)});
+  var att=(num(S.meseInizio)||1)-1,ult=rows.length-1,d=new Date(),oggi=(d.getFullYear()-Number(S.start))*12+d.getMonth();
+  var lim=function(x){return Math.max(att,Math.min(ult,x))};
+  var da=lim(SP.da===null?att:Number(SP.da)),al=lim(SP.a===null?oggi:Number(SP.a));if(al<da)al=da;
+  var per=rows.slice(da,al+1),fine=rows[al],nome=function(i){return MESI[i%12]+' '+(Number(S.start)+Math.floor(i/12))};
+  var scelta=function(k,v,l){var o='';for(var i=att;i<=ult;i++)o+='<option value="'+i+'"'+(i===v?' selected':'')+'>'+nome(i)+'</option>';return '<label><span>'+l+'</span><select data-sp="'+k+'">'+o+'</select></label>'};
+  var r=function(l,v,cls){return '<tr class="'+(cls||'')+'"><th>'+l+'</th><td class="'+(v<-0.5?'neg':'')+'">'+eur(v)+'</td></tr>'};
+  return {titolo:'Situazione patrimoniale da '+nome(da)+' a '+nome(al),
+    scelte:'<div class="noprint box grid">'+scelta('da',da,'Dal')+scelta('a',al,'Al')+'</div>',
+    tabella:'<table class="cli patr"><tbody>'+
+      r('Prelevato nel periodo',sum(per.map(function(x){return x.prel})))+
+      r('Versato al fondo pensione nel periodo',sum(per.map(function(x){return x.fondo})))+
+      r('Fondo pensione accumulato a '+nome(al),fine.fcum)+
+      r('Saldo conto azienda a '+nome(al),fine.conto,'forte')+
+      r('− Spese future già maturate',-fine.mat)+
+      r('Saldo netto conto azienda',fine.conto-fine.mat,'chiave')+'</tbody></table>'};
+}
 function vStampa(R){
   var att=(num(S.meseInizio)||1)-1;
   var idx=R.anni.map(function(a,i){return i});
@@ -877,8 +897,13 @@ function vStampa(R){
   var box=function(l,v,n,cls){return '<div class="'+(cls||'')+'"><span>'+l+'</span><b class="'+(v<-0.5?'neg':'')+'">'+eur(v)+'</b><em>'+n+'</em></div>'};
   var h='<div class="noprint box grid"><label class="full"><span>Intestazione (nome del cliente)</span><input type="text" data-p="cliente" value="'+esc(S.cliente||'')+'"></label>'+
     '<label class="full"><span>Periodo</span><select data-st="anno"><option value="tutti">Tutti gli anni</option>'+R.anni.map(function(a,i){return '<option value="'+i+'"'+(String(i)===String(STM.anno)?' selected':'')+'>Solo '+a.anno+'</option>'}).join('')+'</select></label>'+
+    '<label class="full"><span>Cosa stampare</span><select data-st="cosa"><option value="tutto">Riepilogo completo</option><option value="patr"'+(STM.cosa==='patr'?' selected':'')+'>Solo situazione patrimoniale</option></select></label>'+
     '<button data-a="stampa" class="full big">🖨 Stampa o salva in PDF</button><button data-a="stampaoff" class="full">Chiudi</button></div>'+
     '<div class="foglio"><div class="capo"><h1>Riepilogo Partita IVA</h1>'+(S.cliente?'<p class="chi">'+esc(S.cliente)+'</p>':'')+'<p>'+periodo+' · preparato il '+new Date().toLocaleDateString('it-IT')+'</p></div>';
+  var P=patr(R),sp='<section><h2>'+P.titolo+'</h2>'+P.tabella+'</section>';
+  var nota='<p class="nota"><b>Saldo netto</b> = saldo del conto meno le somme già maturate da pagare più avanti (saldi e acconti di imposte e contributi, IVA). Il fondo pensione è indicato a parte: non è sul conto. Documento di simulazione: gli importi sono stime, non una dichiarazione fiscale.</p></div>';
+  if(STM.cosa==='patr')return h.replace(periodo+' · ','')+P.scelte+sp+nota;
+  h+=P.scelte+sp;
   h+='<div class="sintesi">'+
     box('Incassato',tot(function(d){return d.inc}),'quanto è entrato')+
     box('Speso dall’azienda',tot(function(d){return d.usc}),'tasse, contributi e costi')+
@@ -921,7 +946,8 @@ function vRiep(R){
   if(STM.on)return vStampa(R);
   var A=R.anni,head=['Voce'].concat(A.map(function(a){return a.anno+(a.forf?' F':' O')}));
   function row(l,f){return [l].concat(A.map(f))}
-  var h='<button data-a="stampaon" class="big" style="margin:0 0 10px">🖨 Riepilogo semplice per il cliente</button>'+avvisi(R)+riepMesi(R)+riepCassa(R)+'<h2>Per competenza</h2>'+tab3(head,[
+  var P=patr(R);
+  var h='<section class="foglio" style="margin-bottom:10px"><h2>'+P.titolo+'</h2>'+P.scelte+P.tabella+'</section><button data-a="stampaon" class="big" style="margin:0 0 10px">🖨 Riepilogo semplice per il cliente</button>'+avvisi(R)+riepMesi(R)+riepCassa(R)+'<h2>Per competenza</h2>'+tab3(head,[
     row('Compensi',function(a){return eur(a.comp)}),row('Costi (netto IVA detratta)',function(a){return eur(a.costi)}),
     row('Costi dedotti',function(a){return a.forf?'forfait':eur(a.dedOrd)}),
     row('Reddito attività',function(a){return eur(a.base)}),row('Contributi dovuti',function(a){return eur(a.L)}),
@@ -1014,6 +1040,7 @@ document.addEventListener('change',function(ev){
     setTimeout(function(){var e=document.activeElement&&document.activeElement.dataset,k=e&&(e.dm?'[data-dm="'+e.dm+'"]':e.rp?'[data-rp="'+e.rp+'"]':'');render();window.scrollTo(0,yy);if(k){var el=document.querySelector(k);if(el)el.focus({preventScroll:true})}},0);
     return;
   }
+  if(t.dataset.sp){SP[t.dataset.sp]=Number(t.value);var ys=window.scrollY;setTimeout(function(){render();window.scrollTo(0,ys)},0);return}
   if(t.dataset.st){STM[t.dataset.st]=t.value;setTimeout(render,0);return}
   if(t.dataset.sim){SIM[t.dataset.sim]=t.value;setTimeout(render,0);return}
   var p=t.dataset.p;if(!p)return;
