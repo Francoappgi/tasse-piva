@@ -34,7 +34,7 @@ td.c-sum{font-weight:700}
 .riep.mens thead th{white-space:normal;vertical-align:bottom}
 #cloud{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:13px;color:var(--mut)}#cloud:empty{display:none}#cloud button.big{margin:0;width:auto;padding:8px 14px}
 .legenda span{padding:2px 6px;border-radius:4px;color:var(--ink)}
-@media(min-width:1100px){.scroll table th,.scroll table td{padding-left:7px;padding-right:7px}}</style></head><body><header><h1>Simulatore tasse Partita IVA <small style="display:inline">v1.14.0</small></h1><div id="cloud"></div><div id="scen"></div><div id="modi"></div><div id="kpi"></div></header><main id="view"></main><nav><button data-t="dati">Dati</button><button data-t="spese">Spese</button><button data-t="coll">Collab.</button><button data-t="mesi">Mesi</button><button data-t="pag">Pagamenti</button><button data-t="prosp">Prospetto</button><button data-t="riep">Riepilogo</button></nav><script>/* MOTORE DI CALCOLO */
+@media(min-width:1100px){.scroll table th,.scroll table td{padding-left:7px;padding-right:7px}}</style></head><body><header><h1>Simulatore tasse Partita IVA <small style="display:inline">v1.14.1</small></h1><div id="cloud"></div><div id="scen"></div><div id="modi"></div><div id="kpi"></div></header><main id="view"></main><nav><button data-t="dati">Dati</button><button data-t="spese">Spese</button><button data-t="coll">Collab.</button><button data-t="mesi">Mesi</button><button data-t="pag">Pagamenti</button><button data-t="prosp">Prospetto</button><button data-t="riep">Riepilogo</button></nav><script>/* MOTORE DI CALCOLO */
 var MESI=['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
 var P={gs:0.2607,gsAltro:0.24,massGS:122295,minimale:18808,fisso:{art:4521.36,comm:4611.64},al:{art:0.24,comm:0.2448},soglia2:56224,fondoMax:5300};
 function parAnno(a){
@@ -498,6 +498,7 @@ function vConfr(){
   else if(C.dopo)h+='<p class="note">Confronto fermo a <b>'+et(C.fino)+'</b>, ultima busta paga inserita (netto). I mesi successivi non sono contati, né per il dipendente né per la P.IVA.</p>';
   if(C.fino)h+='<div class="box esito '+(diff>=0?'su':'giu')+'"><small>'+et(D.da)+' – '+et(C.fino)+', con la P.IVA</small><b>'+(diff>=0?'guadagni ':'perdi ')+eur(Math.abs(diff))+'</b><small>'+eur(diff/(C.n||1))+' al mese</small></div>';
   var riga=function(l,d,i,cls){return '<tr class="'+(cls||'')+'"><th>'+l+'</th><td>'+(d===null?'—':eur(d))+'</td><td>'+(i===null?'—':eur(i))+'</td><td class="'+(cls&&(i||0)-(d||0)<-0.5?'neg':'')+'">'+eur((i||0)-(d||0))+'</td></tr>'};
+  if(T.l>0&&T.t>T.l*0.09)h+='<div class="warn"><p>⚠ Il TFR inserito è '+eur(T.t)+', il '+Math.round(T.t/T.l*100)+'% del lordo: di norma è circa il 6,91% ('+eur(T.l*0.0691)+'). Probabilmente nel campo c’è il TFR <b>accumulato</b> invece della quota del mese.</p><button data-a="tfr" class="big">Ricalcola il TFR al 6,91% del lordo</button></div>';
   h+='<div class="scroll pag"><table class="riep"><thead><tr><th>Voce</th><th>Dipendente</th><th>P.IVA</th><th>P.IVA − dip.</th></tr></thead><tbody>'+
     riga('Lordo / compensi',T.l,T.comp)+riga('Tasse, contributi e IVA netta',T.l-T.n,T.tasse)+riga('Commercialista e collaboratore',null,T.costi)+
     riga('Netto in mano',T.n,T.disp,'forte')+riga('TFR / fondo pensione',T.t,T.fondo)+riga('Totale',T.dipTot,T.piva,'forte')+'</tbody></table></div>';
@@ -505,13 +506,22 @@ function vConfr(){
   h+='<p class="note">Il netto P.IVA è quanto resta dopo tasse, contributi, IVA, commercialista, collaboratore e fondo, compreso ciò che è già maturato e da pagare. Le spese di casa e auto le sosterresti anche da dipendente, quindi non sono sottratte.'+
     (T.acc>1?' Stima prudente: toglie anche '+eur(T.acc)+' di acconti sull’anno successivo, che sono anticipi su imposte future.':'')+'</p>'+
     '<p class="note"><b>Non è nei numeri:</b> da P.IVA non hai ferie, permessi e malattia pagati, NASpI, né le tutele sul licenziamento; guadagni libertà di organizzazione e la possibilità di avere più clienti. Ferie e festività vanno considerate nei compensi che inserisci.</p>';
-  h+='<h2>I tuoi mesi da dipendente</h2><div class="box grid">'+[['l','Lordo mensile €'],['n','Netto mensile €'],['t','TFR mensile € (vuoto = 6,91% del lordo)']].map(function(f){return campo(0,f[1],'<input type="number" step="any" inputmode="decimal" data-rp="'+f[0]+'" value="'+esc(riemp[f[0]])+'">')}).join('')+
+  h+='<h2>I tuoi mesi da dipendente</h2><div class="box grid">'+[['l','Lordo mensile €'],['n','Netto mensile €'],['t','TFR del mese € (solo la quota, non l’accumulato; vuoto = 6,91%)']].map(function(f){return campo(0,f[1],'<input type="number" step="any" inputmode="decimal" data-rp="'+f[0]+'" value="'+esc(riemp[f[0]])+'">')}).join('')+
     '<button data-a="riempi" class="full">Riempi i mesi vuoti con questi valori</button><p class="full note">Le righe 13ª e 14ª prendono i valori del mese (in grigio): correggile se l’importo è diverso, di solito il netto è un po’ più basso. Correggi anche premi e aumenti.</p></div>';
   h+='<div class="box"><p class="note">I dati restano solo in questo browser e a questo indirizzo. Salva un file di backup (scenari e buste paga) e ricaricalo se spariscono o se cambi dispositivo.</p><button data-a="exp" class="big">Salva backup</button><button data-a="imp" class="big">Carica backup</button><input type="file" id="file" accept=".json" hidden></div>';
   h+='<div class="scroll pag"><table class="dipm"><thead><tr><th>Mese</th><th>Lordo</th><th>Netto</th><th>TFR</th></tr></thead><tbody>'+mesi.map(function(k){var v=D.m[k.k]||{};
     return '<tr><th>'+MESI[k.m]+' '+String(k.Y).slice(2)+'</th>'+['l','n','t'].map(function(f){return '<td><input type="number" step="any" inputmode="decimal" aria-label="'+f+' '+k.k+'" data-dm="'+k.k+'.'+f+'" value="'+esc(v[f]===undefined?'':v[f])+'"></td>'}).join('')+'</tr>'+extra(D,k).map(function(e){var x=D.m[e.k]||{},b=D.m[k.k]||{};
       return '<tr class="ex"><th>'+e.n+' '+String(k.Y).slice(2)+'</th>'+['l','n','t'].map(function(f){return '<td><input type="number" step="any" inputmode="decimal" aria-label="'+f+' '+e.k+'" data-dm="'+e.k+'.'+f+'" placeholder="'+esc(b[f]===undefined?'':b[f])+'" value="'+esc(x[f]===undefined?'':x[f])+'"></td>'}).join('')+'</tr>'}).join('')}).join('')+'</tbody></table></div>';
   return h;
+}
+function ricalcolaTfr(){
+  var D=dip();
+  if(!confirm('Sostituisco il TFR di tutti i mesi con il 6,91% del lordo?'))return;
+  mesiDip().forEach(function(k){
+    var v=D.m[k.k];if(v&&v.l!==''&&v.l!==undefined)v.t=Math.round(num(v.l)*6.91)/100;
+    ['-13','-14'].forEach(function(s){var x=D.m[k.k+s];if(x){if(x.l!==''&&x.l!==undefined)x.t=Math.round(num(x.l)*6.91)/100;else delete x.t}});
+  });
+  salva();
 }
 function riempi(){
   var D=dip();
@@ -779,6 +789,7 @@ document.addEventListener('click',function(ev){
   if(a!=='prevedi')confPrev=false;
   if(a==='confr'){tab='confr';render();window.scrollTo(0,0);return}
   else if(a==='riempi'){riempi()}
+  else if(a==='tfr'){ricalcolaTfr()}
   else if(a==='prevedi'){prevedi()}
   else if(a==='sc'){salva();if(tab==='confr')tab='mesi';apri(i)}
   else if(a==='sccopia'){salva();if(tab==='confr')tab='dati';W.list.push({nome:W.list[W.i].nome+' (copia)',s:copia(S)});apri(W.list.length-1)}
