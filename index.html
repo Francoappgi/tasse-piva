@@ -35,7 +35,7 @@ td.c-sum{font-weight:700}
 #cloud{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:13px;color:var(--mut)}#cloud:empty{display:none}#cloud button.big{margin:0;width:auto;padding:8px 14px}
 .riep tr.media th,.riep tr.media td{font-style:italic;color:var(--mut)}.riep.mens td:last-child,.riep.mens thead th:last-child{background:var(--soft);color:var(--ink);font-weight:700}
 .legenda span{padding:2px 6px;border-radius:4px;color:var(--ink)}
-@media(min-width:1100px){.scroll table th,.scroll table td{padding-left:7px;padding-right:7px}}</style></head><body><header><h1>Simulatore tasse Partita IVA <small style="display:inline">v1.15.0</small></h1><div id="cloud"></div><div id="scen"></div><div id="modi"></div><div id="kpi"></div></header><main id="view"></main><nav><button data-t="dati">Dati</button><button data-t="spese">Spese</button><button data-t="coll">Collab.</button><button data-t="mesi">Mesi</button><button data-t="pag">Pagamenti</button><button data-t="prosp">Prospetto</button><button data-t="riep">Riepilogo</button></nav><script>/* MOTORE DI CALCOLO */
+@media(min-width:1100px){.scroll table th,.scroll table td{padding-left:7px;padding-right:7px}}</style></head><body><header><h1>Simulatore tasse Partita IVA <small style="display:inline">v1.16.0</small></h1><div id="cloud"></div><div id="scen"></div><div id="modi"></div><div id="kpi"></div></header><main id="view"></main><nav><button data-t="dati">Dati</button><button data-t="spese">Spese</button><button data-t="coll">Collab.</button><button data-t="mesi">Mesi</button><button data-t="pag">Pagamenti</button><button data-t="prosp">Prospetto</button><button data-t="riep">Riepilogo</button></nav><script>/* MOTORE DI CALCOLO */
 var MESI=['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
 var P={gs:0.2607,gsAltro:0.24,massGS:122295,minimale:18808,fisso:{art:4521.36,comm:4611.64},al:{art:0.24,comm:0.2448},soglia2:56224,fondoMax:5300};
 function parAnno(a){
@@ -357,11 +357,11 @@ function calcDip(){
     var a=anni[anni.length-1];if(!a||a.Y!==k.Y){a=zero();a.Y=k.Y;anni.push(a)}
     a.l+=num(v.l);a.n+=num(v.n);a.t+=num(v.t);
     extra(D,k).forEach(function(e){a.l+=valEx(D,k,e,'l');a.n+=valEx(D,k,e,'n');a.t+=valEx(D,k,e,'t')});
-    var ma={Y:k.Y,m:k.m,n:num(v.n)+sum(extra(D,k).map(function(e){return valEx(D,k,e,'n')})),prel:0,piva:0};righe.push(ma);
+    var ma={Y:k.Y,m:k.m,n:num(v.n)+sum(extra(D,k).map(function(e){return valEx(D,k,e,'n')})),prel:0,piva:0,cassa:0,acc:0};righe.push(ma);
     if(!r){fuori++;return}
     if(!prima){var i=y*12+k.m-1,pr=i>=0?R.anni[Math.floor(i/12)].rows[i%12]:null;prima={mat:pr?pr.mat:0,acc:pr?pr.matAcc:0}}
     if(matP===null)matP=prima.mat;
-    ma.matN=r.matN;ma.prel=r.prel;ma.piva=r.saldo-(r.mat-matP);matP=r.mat;a.prel=(a.prel||0)+r.prel;
+    ma.matN=r.matN;ma.prel=r.prel;ma.piva=r.saldo-(r.mat-matP);ma.cassa=r.saldo-r.prel;ma.acc=r.mat-matP;matP=r.mat;a.prel=(a.prel||0)+r.prel;
     a.comp+=r.lordo;a.saldo+=r.saldo;a.costi+=r.spese-r.fondo+r.collab;a.fondo+=r.fondo;a.fine={mat:r.mat,acc:r.matAcc};
   });
   var prec=prima||{mat:0,acc:0};
@@ -407,12 +407,12 @@ function annuale(C){
 }
 /* mese per mese: netto contro prelevato, e contro prelevato + quanto resta mio in azienda */
 function mensile(C){
-  var h='<h2>Mese per mese</h2><p class="note"><b>Resta in azienda</b> = quanto il mese aggiunge al conto dopo il prelievo, <b>già tolto</b> ciò che è maturato e va pagato dopo. Se è negativo, quel mese hai prelevato più di quanto era davvero tuo.<br><b>Maturato da pagare l’anno dopo</b> = quanto, a quel punto, si è già formato dei versamenti dell’anno successivo. È già considerato: non va sottratto di nuovo.</p>';
-  var testa=function(prima,ult){return [prima,'Netto dip.','Prelevato','Prel. − netto','Resta in azienda','Prel. + resta','(Prel. + resta) − netto',ult]};
-  var valori=function(x){return [x.n,x.prel,x.prel-x.n,x.piva-x.prel,x.piva,x.piva-x.n]};
-  var opt={diff:[2,3,5]},anni=[],tot=[0,0,0,0,0,0],ultimo=0;
+  var h='<h2>Mese per mese</h2><p class="note"><b>Resta in azienda</b> = incassi del mese meno pagamenti e prelievo, <b>al lordo</b> delle spese future. <b>Accantonamento</b> = di quanto cresce nel mese il maturato ancora da pagare; è negativo quando paghi più di quanto si forma. <b>Netto su conto azienda</b> = resta − accantonamento.<br><b>Maturato da pagare l’anno dopo</b> = quanto, a quel punto, si è già formato dei versamenti dell’anno successivo. È già considerato: non va sottratto di nuovo.</p>';
+  var testa=function(prima,ult){return [prima,'Netto dip.','Prelevato','Prel. − netto dip.','Resta in azienda','Accantonamento spese maturate','Netto su conto azienda','Prel. + netto conto','(Prel. + netto conto) − netto dip.',ult]};
+  var valori=function(x){return [x.n,x.prel,x.prel-x.n,x.cassa,x.acc,x.cassa-x.acc,x.piva,x.piva-x.n]};
+  var opt={diff:[2,3,5,7]},anni=[],tot=[0,0,0,0,0,0,0,0],ultimo=0;
   C.anni.forEach(function(a){
-    var t=[0,0,0,0,0,0],mm=C.righe.filter(function(x){return x.Y===a.Y});if(!mm.length)return;
+    var t=[0,0,0,0,0,0,0,0],mm=C.righe.filter(function(x){return x.Y===a.Y});if(!mm.length)return;
     var mat=0;
     var r=mm.map(function(x){var v=valori(x);v.forEach(function(q,i){t[i]+=q});mat=x.matN||0;return rigaCf(MESI[x.m],v.concat([mat]),opt)});
     r.push(rigaCf('Totale',t.concat([mat]),{cls:'forte',diff:opt.diff}));
